@@ -19,3 +19,46 @@ class NullEffect(Effect):
 
     def apply(self, particle, dt: float) -> None:
         pass
+
+class Gravity(Effect):
+    name = "Gravedad"
+    key = "g"
+    def __init__(self, g: float = 400.0):
+        self.g = g
+    def apply(self, particle, dt: float) -> None:
+        particle.acc = (particle.acc[0], particle.acc[1] + self.g)
+
+
+class Drag(Effect):
+    name = "Drag"
+    key = "d"
+    def __init__(self, k: float = 1.2):
+        self.k = k
+    def apply(self, particle, dt: float) -> None:
+        f = max(0.0, 1.0 - self.k * dt)
+        particle.vel = (particle.vel[0] * f, particle.vel[1] * f)
+
+
+class ColorFade(Effect):
+    name = "ColorFade"
+    key = "c"
+    def __init__(self, fade_to = (15, 15, 22)):
+        self.fade_to = fade_to
+    def apply(self, particle, dt: float) -> None:
+        t = max(0.0, min(1.0, particle.life / particle.max_life))
+        r0, g0, b0 = particle.color
+        r1, g1, b1 = self.fade_to
+        particle.color = (
+            int(r1 + (r0 - r1) * t),
+            int(g1 + (g0 - g1) * t),
+            int(b1 + (b0 - b1) * t),
+        )
+
+
+class TrailEffect(Effect):
+    """No modifica la física: solo marca a la partícula para que el viewer
+    dibuje una estela. El viewer consulta el flag."""
+    name = "Trail"
+    key = "t"
+    def apply(self, particle, dt: float) -> None:
+        particle.trail = True

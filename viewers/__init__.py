@@ -4,5 +4,7 @@ from viewers.base_viewer import (
 from viewers.pygame_viewer import PygameViewer
 
 __all__ = [
-    "BaseViewer", "KeyEvent", "MouseClickEvent", "QuitEvent", "Event", "PygameViewer",
+    "BaseViewer", "KeyEvent", "MouseClickEvent",
+    "MouseDownEvent", "MouseUpEvent", "MouseMoveEvent",
+    "QuitEvent", "Event", "PygameViewer",
 ]

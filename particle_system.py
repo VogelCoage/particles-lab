@@ -9,30 +9,55 @@ from particle import Particle
 import math
 
 class ParticleSystem:
-    def __init__(self, effects: list | None = None):
+    def __init__(self, effects = None, color = PARTICLE_COLOR):
         self.particles: list[Particle] = []
         if effects is None:
             self.effects = []
         else:
             self.effects = list(effects)
 
+        #Parámetros mutables (la UI los modifica en vivo)
+        self.color = color
+        self.burst_count = BURST_COUNT
+        self.life = PARTICLE_LIFE
+        self.speed_min = PARTICLE_SPEED_MIN
+        self.speed_max = PARTICLE_SPEED_MAX
+        self.size_min = PARTICLE_SIZE_MIN
+        self.size_max = PARTICLE_SIZE_MAX
+
+        self.preset = "default"
+
     def add_effect(self, effect) -> None:
         self.effects.append(self.effect)
 
-    def emit_burst(self, pos: tuple[float, float], count: int = BURST_COUNT) -> None:
+    def emit_burst(self, pos, count: int | None = None) -> None:
+        n = count if count is not None else self.burst_count
         room = MAX_PARTICLES - len(self.particles)
         if room <= 0:
             return
-        count = min(count, room)
+        n = min(n, room)
 
-        for _ in range(count):
-            angle = random.uniform(0.0, 6.283185307)
-            speed = random.uniform(PARTICLE_SPEED_MIN, PARTICLE_SPEED_MAX)
+        if self.preset == "humo":
+            speed_min, speed_max = 20.0, 90.0
+            life_mult = 1.8
+            size_min, size_max = 4.0, 9.0
+        elif self.preset == "explosion":
+            speed_min, speed_max = 180.0, 420.0
+            life_mult = 0.8
+            size_min, size_max = 2.0, 5.0
+        else: # default / chispas
+            speed_min, speed_max = self.speed_min, self.speed_max
+            life_mult = 1.0
+            size_min, size_max = self.size_min, self.size_max
+
+        for _ in range(n):
+            angle = random.uniform(0.0, 2.0 * math.pi)
+            speed = random.uniform(speed_min, speed_max)
             vel = (speed * math.cos(angle),
                    speed * math.sin(angle))
-            life = PARTICLE_LIFE * random.uniform(0.6, 1.1)
-            size = random.uniform(PARTICLE_SIZE_MIN, PARTICLE_SIZE_MAX)
-            self.particles.append(Particle(pos, vel, life, size, PARTICLE_COLOR))
+            life = self.life + life_mult * random.uniform(0.6, 1.1)
+            size = random.uniform(size_min, size_max)
+            self.particles.append(Particle(pos, vel, life, size, self.color))
 
     def update(self, dt: float) -> None:
         for p in self.particles:

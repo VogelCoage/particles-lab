@@ -1,6 +1,6 @@
 # Clase Particle
 class Particle:
-    __slots__ = ("pos", "vel", "acc", "life", "max_life", "size", "color")
+    __slots__ = ("pos", "vel", "acc", "life", "max_life", "size", "color", "trail")
 
     def __init__(self, pos, vel, life, size, color):
         self.pos = pos
@@ -10,6 +10,7 @@ class Particle:
         self.max_life = life
         self.size = size
         self.color = color
+        self.trail = False
 
     def update(self, dt: float, effects: list) -> None:
         for effect in effects:

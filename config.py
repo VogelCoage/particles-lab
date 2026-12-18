@@ -1,7 +1,7 @@
 # Constantes: ventana, colores, dt, parámetros
 WINDOW_W = 1280
 WINDOW_H = 720
-TITLE = "Particle Lab - Estudio 1"
+TITLE = "Particle Lab - Estudio 2"
 FPS = 60
 
 # Colores
@@ -18,4 +18,9 @@ PARTICLE_SIZE_MIN = 2.0
 PARTICLE_SIZE_MAX = 5.0
 
 # Límites de seguridad
-MAX_PARTICLES = 5000
+MAX_PARTICLES = 6000
+
+FONT_NAME = "Helvetica"
+FONT_SIZE = 24
+
+UI_SCALE = 1.5
