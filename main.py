@@ -1,14 +1,14 @@
 # Punto de entrada, bucle principal, handler de eventos
 # ===========================================
-# 1.0 - LABORATORIO DE PARTÍCULAS - ESTUDIO 2
+# 1.2 - LABORATORIO DE PARTÍCULAS - ESTUDIO 2
 # ===========================================
 
 from config import (
-    WINDOW_W, WINDOW_H, TITLE, BG_COLOR,
+    WINDOW_W, WINDOW_H, TITLE, SIDEBAR_W,
 )
 from effects import Gravity, Drag, ColorFade, TrailEffect
 from particle_system import ParticleSystem
-from ui import Slider, SwatchPalette, RGBPicker
+from ui import Slider, Toggle, ColorButton, HSVAPopover
 from viewers import (
     PygameViewer, KeyEvent, MouseClickEvent, QuitEvent,
 )
@@ -17,6 +17,7 @@ def main() -> None:
     viewer = PygameViewer()
     viewer.setup(WINDOW_W, WINDOW_H, TITLE)
 
+    # ---- Efectos ----
     gravity = Gravity(400.0)
     drag = Drag(1.2)
     color_fade = ColorFade()
@@ -24,50 +25,84 @@ def main() -> None:
 
     system = ParticleSystem(effects = [gravity, drag, color_fade, trail])
 
-    # --- UI: sliders de parámetros globales ---
+    # ---- Geometría del sidebar ----
+    SIDEBAR_X = 24
+    COL_W = SIDEBAR_W - 48
+
+    # ---- Sliders de parámetros globales ----
     slider_speed = Slider(
-        "Speed max", 50, 600, system.speed_max, 40, 190,
+        "Speed max", 50, 600, system.speed_max,
+        SIDEBAR_X, 120, width = COL_W,
         on_change = lambda v: setattr(system, "speed_max", v),
     )
     slider_life = Slider(
-        "Life", 0.2, 4.0, system.life, 40, 270,
-        on_change = lambda v: setattr(gravity, "life", v),
+        "Life", 0.2, 4.0, system.life,
+        SIDEBAR_X, 200, width = COL_W,
+        on_change = lambda v: setattr(system, "life", v),
     )
     slider_gravity = Slider(
-        "Gravity", -1200, 1200, gravity.g, 40, 350,
+        "Gravity", -1200, 1200, gravity.g,
+        SIDEBAR_X, 280, width = COL_W,
         on_change = lambda v: setattr(gravity, "g", v),
     )
     slider_drag = Slider(
-        "Drag", 0.0, 6.0, drag.k, 40, 430,
+        "Drag", 0.0, 6.0, drag.k,
+        SIDEBAR_X, 360, width = COL_W,
         on_change = lambda v: setattr(drag, "k", v),
     )
+    for s in (slider_speed, slider_life, slider_gravity, slider_drag):
+        viewer.add_slider(s)
 
-    viewer.add_slider(slider_speed)
-    viewer.add_slider(slider_life)
-    viewer.add_slider(slider_gravity)
-    viewer.add_slider(slider_drag)
+    # ---- Switches de efectos ----
+    toggles = []
+    effects_list = [gravity, drag, color_fade, trail]
+    toggle_y0 = 460
+    for i, eff in enumerate(effects_list):
+        tg = Toggle(
+            eff.name,
+            value = eff.enabled,
+            x = SIDEBAR_X,
+            y = toggle_y0 + i * 44,
+            on_change = lambda v, e = eff: setattr(e, "enabled", v),
+        )
+        viewer.add_toggle(tg)
+        toggles.append(tg)
 
-    # --- UI: paleta + RGB picker ---
-    palette = SwatchPalette(
-        "Paleta",
-        colors = [
-            (120, 200, 255), (255, 120, 120), (120, 255, 160),
-            (255, 220, 120), (200, 120, 255), (255, 255, 255),
-        ],
-        selected = 0,
-        x = 40, y = WINDOW_H - 110,
-        cell = 28, gap = 6,
+    # ---- Botón de color + popover ----
+    color_state = {"color": system.color}
+    popover = HSVAPopover(
+        color = system.color,
+        x = SIDEBAR_W + 24,         # aparece a la derecha del sidebar
+        y = WINDOW_H - 360,
+        height = 360,
         on_change = lambda c: setattr(system, "color", c),
     )
-    viewer.add_palette(palette)
 
-    picker = RGBPicker(
+    def on_color_button_click():
+        popover.toggle()
+        # Mantén el botón sincronizado si el popover cambia el color
+        color_button.color = popover.color
+
+    color_button = ColorButton(
         "Color",
         color = system.color,
-        x = 280, y = WINDOW_H - 190,
-        on_change = lambda c: setattr(system, "color", c),
+        x = SIDEBAR_X,
+        y = WINDOW_H - 90,
+        size = 44,
+        on_click = on_color_button_click,
     )
-    viewer.add_rgb_picker(picker)
+    viewer.add_color_button(color_button)
+    viewer.set_popover(popover)
+
+    # ---- Sincroniza el botón cuando el popover cambia el color ----
+    original_popover_cb = popover.on_change
+
+    def _on_popover_change(c):
+        color_button.color = c
+        if original_popover_cb:
+            original_popover_cb(c)
+
+    popover.on_change = _on_popover_change
 
     paused = False
 
@@ -93,26 +128,24 @@ def main() -> None:
                 elif ev.key == "3":
                     system.preset = "explosion"
                 else:
-                    for eff in system.effects:
+                    # Sincroniza toggles con las teclas
+                    for eff, tg in zip(effects_list, toggles):
                         if eff.key == ev.key:
                             eff.enabled = not eff.enabled
+                            tg.value = eff.enabled
             elif isinstance(ev, MouseClickEvent):
-                if ev.button == "left":
+                if ev.button == "left" and ev.in_viewport:
                     system.emit_burst(ev.pos)
 
         if not paused:
             system.update(dt)
 
-        if not paused:
-            system.update(dt)
-
-        viewer.clear(BG_COLOR)
+        viewer.clear((15, 15, 22))
         viewer.draw_particles(system.particles)
         viewer.draw_hud({
             "fps": viewer.fps,
             "n": len(system),
             "preset": system.preset,
-            "effects": system.effects,
         })
 
         viewer.present()

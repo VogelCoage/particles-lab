@@ -11,13 +11,14 @@ import math
 class ParticleSystem:
     def __init__(self, effects = None, color = PARTICLE_COLOR):
         self.particles: list[Particle] = []
-        if effects is None:
-            self.effects = []
-        else:
-            self.effects = list(effects)
+        self.effects: list = list(effects) if effects else []
+        #if effects is None:
+        #    self.effects = []
+        #else:
+        #    self.effects = list(effects)
 
-        #Parámetros mutables (la UI los modifica en vivo)
-        self.color = color
+        # Parámetros mutables (la UI los modifica en vivo)
+        self.color = color                      # (r, g, b, a)
         self.burst_count = BURST_COUNT
         self.life = PARTICLE_LIFE
         self.speed_min = PARTICLE_SPEED_MIN
@@ -55,13 +56,14 @@ class ParticleSystem:
             speed = random.uniform(speed_min, speed_max)
             vel = (speed * math.cos(angle),
                    speed * math.sin(angle))
-            life = self.life + life_mult * random.uniform(0.6, 1.1)
+            life = self.life * life_mult * random.uniform(0.6, 1.1)
             size = random.uniform(size_min, size_max)
             self.particles.append(Particle(pos, vel, life, size, self.color))
 
     def update(self, dt: float) -> None:
         for p in self.particles:
             p.update(dt, self.effects)
+        # Purga: solo sobreviven las que siguen vivas
         self.particles = [p for p in self.particles if p.life > 0.0]
 
     def clear(self) -> None:

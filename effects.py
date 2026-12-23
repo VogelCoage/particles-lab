@@ -2,6 +2,8 @@
 from abc import ABC, abstractmethod
 
 class Effect(ABC):
+    """ Contrato base de todo efecto,
+    cualquier subclase debe implementar apply(particle, dt). """
     name: str = "base"
     key: str | None = None
     enabled: bool = True
@@ -35,23 +37,29 @@ class Drag(Effect):
     def __init__(self, k: float = 1.2):
         self.k = k
     def apply(self, particle, dt: float) -> None:
+        # Factor multiplicativo por frame: nunca negativo
         f = max(0.0, 1.0 - self.k * dt)
         particle.vel = (particle.vel[0] * f, particle.vel[1] * f)
 
 
 class ColorFade(Effect):
+    """ Interpola el color RGBA de la partícula hacia 'fade_to
+    a medida que su vida se agota (t = 1 al nacer, t = 0 al morir). """
     name = "ColorFade"
     key = "c"
-    def __init__(self, fade_to = (15, 15, 22)):
+    def __init__(self, fade_to = (15, 15, 22, 0)):
         self.fade_to = fade_to
+
     def apply(self, particle, dt: float) -> None:
+        # t: 1 -> vivo, 0 -> muerto
         t = max(0.0, min(1.0, particle.life / particle.max_life))
-        r0, g0, b0 = particle.color
-        r1, g1, b1 = self.fade_to
+        r0, g0, b0, a0 = particle.color
+        r1, g1, b1, a1 = self.fade_to
         particle.color = (
             int(r1 + (r0 - r1) * t),
             int(g1 + (g0 - g1) * t),
             int(b1 + (b0 - b1) * t),
+            int(a1 + (a0 - a1) * t),
         )
 
 
@@ -61,4 +69,4 @@ class TrailEffect(Effect):
     name = "Trail"
     key = "t"
     def apply(self, particle, dt: float) -> None:
-        particle.trail = True
+        particle.trail_size = int(particle.size) + 4

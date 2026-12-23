@@ -11,29 +11,14 @@ class KeyEvent:
 class MouseClickEvent:
     pos: tuple[float, float]
     button: str    # "left" | "right"
-
-@dataclass
-class MouseDownEvent:
-    pos: tuple[float, float]
-    button: str
-
-@dataclass
-class MouseUpEvent:
-    pos: tuple[float, float]
-    button: str
-
-@dataclass
-class MouseMoveEvent:
-    pos: tuple[float, float]
-    button: tuple[int, ...]
+    in_viewport: bool = True            # True si el click fue dentro del área de muestreo
 
 @dataclass
 class QuitEvent:
     pass
 
 Event = (
-    KeyEvent | MouseClickEvent | MouseDownEvent |
-    MouseUpEvent | MouseMoveEvent | QuitEvent
+    KeyEvent | MouseClickEvent | QuitEvent
  ) # devuelve una lista donde cada elemento es un KeyEvent, un MouseClickEvent o un QuitEvent
 
 class BaseViewer(ABC):
@@ -69,16 +54,24 @@ class BaseViewer(ABC):
     @abstractmethod
     def close(self) -> None: ...
 
-    # --- UI ---
+    # --- UI registration ---
     @abstractmethod
     def add_slider(self, slider) -> None: ...
 
     @abstractmethod
-    def add_palette(self, palette) -> None: ...
+    def add_toggle(self, toggle) -> None: ...
 
     @abstractmethod
-    def add_rgb_picker(self, picker) -> None: ...
+    def add_color_button(self, button) -> None: ...
 
+    @abstractmethod
+    def set_popover(self, popover) -> None: ...
+
+    # ---- Layout ----
+    @property
+    @abstractmethod
+    def viewport_rect(self) -> tuple[int, int, int, int]: ...
+    
     @property
     @abstractmethod
     def fps(self) -> float: ...

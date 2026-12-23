@@ -7,11 +7,11 @@ os.environ["SDL_RENDER_DRIVER"] = "opengl"
 # ------------------------------------------------------
 
 import pygame
-from config import FPS, FONT_NAME, FONT_SIZE
+from config import FPS, FONT_NAME, FONT_SIZE, SIDEBAR_W
 from viewers.base_viewer import (
     BaseViewer, KeyEvent, MouseClickEvent, QuitEvent, Event,
 )
-from ui import Slider, SwatchPalette, RGBPicker
+from ui import Slider, Toggle, ColorButton, HSVAPopover, hsv_to_rgb, rgb_to_hsv
 
 _KEYMAP = {
     pygame.K_SPACE: "space",
@@ -37,49 +37,66 @@ class PygameViewer(BaseViewer):
         self._fps = 0.0
 
         self.sliders: list[Slider] = []
-        self.palettes: list[SwatchPalette] = []
-        self.pickers: list[RGBPicker] = []
+        self.toggles: list[Toggle] = []
+        self.color_buttons: list[ColorButton] = []
+        self.popover: HSVAPopover | None = None
 
         self._active_slider: Slider | None = None
+        self._sidebar_rect = None
+        self._viewport_rect = None
 
     @property
     def fps(self) -> float:
         return self._fps
 
+    @property
+    def viewport_rect(self) -> tuple[int, int, int, int]:
+        if self._viewport_rect is None:
+            return (0, 0, 0, 0)
+        r = self._viewport_rect
+        return (r.x, r.y, r.w, r.h)
+
+    def setup(self, width: int, height: int, title: str) -> None:
+            pygame.init()
+            self._screen = pygame.display.set_mode((width, height))
+            pygame.display.set_caption(title)
+            self._clock = pygame.time.Clock()
+            self._font = pygame.font.SysFont(FONT_NAME, FONT_SIZE)
+            self._running = True
+
+            # Layout: viewport a la derecha, sidebar a la izquierda
+            self._sidebar_rect = pygame.Rect(0, 0, SIDEBAR_W, height)
+            self._viewport_rect = pygame.Rect(SIDEBAR_W, 0, width - SIDEBAR_W, height)
+
     def add_slider(self, slider: Slider) -> None:
         self.sliders.append(slider)
 
-    def add_palette(self, palette: SwatchPalette) -> None:
-        self.palettes.append(palette)
+    def add_toggle(self, toggle: Toggle) -> None:
+        self.toggles.append(toggle)
 
-    def add_rgb_picker(self, picker: RGBPicker) -> None:
-        self.pickers.append(picker)
+    def add_color_button(self, button: ColorButton) -> None:
+        self.color_buttons.append(button)
 
-    def setup(self, width: int, height: int, title: str) -> None:
-        pygame.init()
-        self._screen = pygame.display.set_mode((width, height))
-        pygame.display.set_caption(title)
-        self._clock = pygame.time.Clock()
-        self._font = pygame.font.SysFont(FONT_NAME, FONT_SIZE)
-        self._running = True
+    def set_popover(self, popover: HSVAPopover) -> None:
+        self.popover = popover    
 
     # --- hit testing ---
-    def _hit_slider(self, pos) -> Slider | None:
+    def _hit_slider(self, pos):
         for s in self.sliders:
             if s.hit(pos):
                 return s
-        for pk in self.pickers:
-            for s in pk.sliders:
-                if s.hit(pos):
-                    return s
-
         return None
 
-    def _hit_palette(self, pos) -> tuple[SwatchPalette, int] | None:
-        for pal in self.palettes:
-            idx = pal.hit_index(pos)
-            if idx is not None:
-                return pal, idx
+    def _hit_toggle(self, pos):
+        for t in self.toggles:
+            if t.hit(pos):
+                return t
+        return None
+
+    def _hit_color_button(self, pos):
+        for b in self.color_buttons:
+            if b.hit(pos):
+                return b
         return None
 
     def poll_events(self) -> list[Event]:
@@ -93,33 +110,76 @@ class PygameViewer(BaseViewer):
                 if name:
                     events.append(KeyEvent(key = name))
 
-            elif ev.type == pygame.MOUSEBUTTONDOWN:
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 pos = ev.pos
-                if ev.button == 1:
-                    hit_pal = self._hit_palette(pos)
-                    if hit_pal:
-                        pal, idx = hit_pal
-                        pal.choose(idx)
-                        continue
-                    s = self._hit_slider(pos)
-                    if s:
-                        self._active_slider = s
-                        s.dragging = True
-                        s.set_from_x(pos[0])
-                        continue
 
-                    events.append(MouseClickEvent(pos = pos, button = "left"))
-                    events.append(MouseClickEvent(pos = pos, button = "right"))
+                # Popover abierto: máxima prioridad
+                if self.popover and self.popover.open:
+                    if self.popover.hit(self.popover.close_rect, pos):
+                        self.popover.close()
+                        continue
+                    if self.popover.hit(self.popover.hue_rect, pos):
+                        self.popover.dragging = "hue"
+                        self.popover.set_hue_from_pos(pos)
+                        continue
+                    if self.popover.hit(self.popover.satval_rect, pos):
+                        self.popover.dragging = "satval"
+                        self.popover.set_satval_from_pos(pos)
+                        continue
+                    if self.popover.hit(self.popover.alpha_rect, pos):
+                        self.popover.dragging = "alpha"
+                        self.popover.set_alpha_from_pos(pos)
+                        continue
+                    if self.popover.contains(pos):
+                        continue
+                    self.popover.close()
+
+                # Botón de color
+                cb = self._hit_color_button(pos)
+                if cb:
+                    if cb.on_click:
+                        cb.on_click()
+                    continue
+
+                # Switches de efectos
+                tg = self._hit_toggle(pos)
+                if tg:
+                    tg.toggle()
+                    continue
+
+                # Sliders
+                s = self._hit_slider(pos)
+                if s:
+                    self._active_slider = s
+                    s.dragging = True
+                    s.set_from_x(pos[0])
+                    continue
+
+                # Click en viewport -> emitir
+                if self._viewport_rect and self._viewport_rect.collidepoint(pos):
+                    events.append(MouseClickEvent(pos = pos, button = "left", in_viewport = True))
+            
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
+                if self._viewport_rect and self._viewport_rect.collidepoint(ev.pos):
+                    events.append(MouseClickEvent(pos = ev.pos, button = "right", in_viewport = True))
 
             elif ev.type == pygame.MOUSEMOTION:
                 if self._active_slider:
                     self._active_slider.set_from_x(ev.pos[0])
-                # No reenviamos motion a main; solo gestion de UI
+                if self.popover and self.popover.open and self.popover.dragging:
+                    if self.popover.dragging == "hue":
+                        self.popover.set_hue_from_pos(ev.pos)
+                    elif self.popover.dragging == "satval":
+                        self.popover.set_satval_from_pos(ev.pos)
+                    elif self.popover.dragging == "alpha":
+                        self.popover.set_alpha_from_pos(ev.pos)
 
-            elif ev.type == pygame.MOUSEBUTTONUP:
-                if ev.button == 1 and self._active_slider:
+            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                if self._active_slider:
                     self._active_slider.dragging = False
                     self._active_slider = None
+                if self.popover:
+                    self.popover.dragging = None
         return events
 
     def clock(self) -> float:
@@ -128,79 +188,187 @@ class PygameViewer(BaseViewer):
         return self._dt
 
     def clear(self, bg_color) -> None:
-        self._screen.fill(bg_color)
+        self._screen.fill(bg_color[:3])
 
     def draw_particles(self, particles: list) -> None:
         for p in particles:
             x, y = int(p.pos[0]), int(p.pos[1])
             r = max(1, int(p.size))
-            if p.trail:
-                # estela simple: circulo más grande y oscuro detrás
-                trail_col = (
-                    max(0, p.color[0] // 2),
-                    max(0, p.color[1] // 2),
-                    max(0, p.color[2] // 2),
-                )
-                pygame.draw.circle(self._screen, p.color, (x, y), r + 3)
-            pygame.draw.circle(self._screen, p.color, (x, y), r)
+            col = p.color
+
+            # Trail (halo detrás)
+            if p.trail_size > 0:
+                tr = int(p.trail_size)
+                trail_col = (col[0] // 2, col[1] // 2, col[2] // 2, max(0, col[3] // 3))
+                surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
+                pygame.draw.circle(surf, trail_col, (tr, tr), tr)
+                self._screen.blit(surf, (x - tr, y - tr))
+
+            #cuerpo                
+            if col[3] >= 250:
+                pygame.draw.circle(self._screen, col[:3], (x, y), r)
+            else:
+                surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
+                pygame.draw.circle(surf, col, (r + 1, r + 1), r)
+                self._screen.blit(surf, (x - r - 1, y - r - 1))
 
     def draw_hud(self, data: dict) -> None:
-        fps_txt = f"FPS: {data.get('fps', 0):.0f}"
-        n_txt = f"NP: {data.get('n', 0)}"
-        preset_txt = f"Preset: {data.get('preset', '_')}"
-        effs = data.get("effects", [])
-        eff_txt = " ".join(
-            f"[{e.key.upper() if e.key else '_'}] {e.name}{'' if e.enabled else ' (off)'}"
-            for e in effs
-        )
-        lines = [fps_txt, n_txt, preset_txt, eff_txt]
+        lines = [
+            f"FPS: {data.get('fps', 0):.0f}",
+            f"N: {data.get('n', 0)}",
+            f"Preset: {data.get('preset', '_')}",
+        ]
 
-        line_h = int(FONT_SIZE * 1.25)
-        y = 12
-
+        line_h = int(FONT_SIZE * 1.3)
+        hud_x = self._viewport_rect.x + 14
         for i, line in enumerate(lines):
             surf = self._font.render(line, True, (200, 200, 210))
-            self._screen.blit(surf, (12, y + i * line_h))
+            self._screen.blit(surf, (hud_x, 12 + i * line_h))
 
+        self._draw_sidebar()
         self._draw_widgets()
+        self._draw_popover()
+
+    def _draw_sidebar(self) -> None:
+        pygame.draw.rect(self._screen, (24, 24, 34), self._sidebar_rect)
+        sep_x = self._sidebar_rect.x + self._sidebar_rect.w
+        pygame.draw.line(
+            self._screen, (60, 60, 80),
+            (sep_x, 0),
+            (sep_x, self._sidebar_rect.h),
+            width = 2,
+        )
+        title = self._font.render("Ajustes", True, (230, 230, 240))
+        self._screen.blit(title, (self._sidebar_rect.x + 16, 12))
 
     def _draw_widgets(self) -> None:
         # sliders sueltos
         for s in self.sliders:
             self._draw_slider(s)
-        # paletas
-        for pal in self.palettes:
-            self._draw_palette(pal)
-        # rgb pickers
-        for pk in self.pickers:
-            self._draw_rgb_picker(pk)
+        # toggles
+        for t in self.toggles:
+            self._draw_toggle(t)
+        # color buttons
+        for b in self.color_buttons:
+            self._draw_color_button(b)
 
     def _draw_slider(self, s: Slider) -> None:
-        bg = (60, 60, 75)
-        fg = (120, 200, 255)
-        knob = (240, 240, 250)
-        pygame.draw.rect(self._screen, bg, (s.x, s.y, s.width, s.height), border_radius = 5)
-        pygame.draw.circle(self._screen, knob, (s.knob_x, s.y + s.height // 2), 7)
+        pygame.draw.rect(self._screen, (60, 60, 75), (s.x, s.y, s.width, s.height), border_radius = 5)
+        t = max(0.0, min(1.0, (s.value - s.min_val) / (s.max_val - s.min_val)))
+        pygame.draw.rect(self._screen, (255, 0, 20), (s.x, s.y, int(s.width * t), s.height), border_radius = 5)
+        pygame.draw.circle(self._screen, (240, 240, 250), (s.knob_x, s.y + s.height // 2), 8)
         label = f"{s.name}: {s.value:.1f}"
         surf = self._font.render(label, True, (220, 220, 230))
-        self._screen.blit(surf, (s.x, s.y - FONT_SIZE - 8))
+        self._screen.blit(surf, (s.x, s.y - FONT_SIZE - 6))
 
-    def _draw_palette(self, pal: SwatchPalette) -> None:
-        label = self._font.render(pal.name, True, (220, 220, 230))
-        self._screen.blit(label, (pal.x, pal.y - FONT_SIZE - 8))
-        for i, col in enumerate(pal.colors):
-            cx = pal.x + i * (pal.cell + pal.gap)
-            rect = pygame.Rect(cx, pal.y, pal.cell, pal.cell)
-            pygame.draw.rect(self._screen, col, rect)
-            if i == pal.selected:
-                pygame.draw.rect(self._screen, (255, 255, 255), rect, 2)
+    def _draw_toggle(self, t: Toggle) -> None:
+        # Switch redondeado: verde cuando ON, gris cuando OFF
+        bg = (10, 230, 10) if t.value else (70, 70, 85)
+        knob = (240, 240, 250)
+        pygame.draw.rect(self._screen, bg, (t.x, t.y, t.width, t.height), border_radius = t.height // 2)
+        knob_x = t.x + (t.width - t.height // 2) if t.value else t.x + t.height // 2
+        pygame.draw.circle(self._screen, knob, (knob_x, t.y + t.height // 2), t.height // 2 - 2)
+        pygame.draw.circle(self._screen, (150, 150, 150), (knob_x, t.y + t.height // 2), width = 2, radius = t.height // 2 - 2)
+        label = self._font.render(t.name, True, (220, 220, 230))
+        self._screen.blit(label, (t.x + t.width + 12, t.y - 4))
 
-    def _draw_rgb_picker(self, pk: RGBPicker) -> None:
-        # preview
-        h = (pk.sliders[-1].y - pk.y) + 40
-        pygame.draw.rect(self._screen, pk.current, (pk.x, pk.y, 34, h))
-        for s in pk.sliders:
-            self._draw_slider(s)
+    def _draw_color_button(self, b: ColorButton) -> None:
+        # Recuadro de color actual con borde: usa alpha si < 255
+        if b.color[3] >= 250:
+            pygame.draw.rect(self._screen, b.color[:3], (b.x, b.y, b.size, b.size), border_radius = 6)
+        else:
+            surf = pygame.Surface((b.size, b.size), pygame.SRCALPHA)
+            pygame.draw.rect(surf, b.color, (0, 0, b.size, b.size), border_radius = 6)
+            self._screen.blit(surf, (b.x, b.y))
+        pygame.draw.rect(self._screen, (230, 230, 240), (b.x, b.y, b.size, b.size), width = 2, border_radius = 6)
+        label = self._font.render(b.name, True, (220, 220, 230))
+        self._screen.blit(label, (b.x + b.size + 12, b.y + b.size // 2 - FONT_SIZE // 2))
+
+    # ---- popover ----
+    def _draw_popover(self) -> None:
+        if not self.popover or not self.popover.open:
+            return
+        p = self.popover
+        # Fondo + borde
+        pygame.draw.rect(self._screen, (30, 30, 42), (p.x, p.y, p.width, p.height), border_radius = 10)
+        pygame.draw.rect(self._screen, (80, 80, 110), (p.x, p.y, p.width, p.height), width = 2, border_radius = 10)
+
+        # Botón cerrar (X)
+        cx, cy, cw, ch = p.close_rect
+        pygame.draw.rect(self._screen, (60, 60, 80), (cx, cy, cw, ch), border_radius = 4)
+        x_surf = self._font.render("x", True, (230, 230, 240))
+        self._screen.blit(x_surf, (cx + 6, cy + 2))
+
+        # Título
+        title = self._font.render("Color (H / S / V / A)", True, (220, 220, 230))
+        self._screen.blit(title, (p.x + 14, p.y + 12))
+
+        # ---- Barra Hue (arcoiris) ----
+        hx, hy, hw, hh = p.hue_rect
+        for i in range(hw):
+            hue = (i / hw) * 360.0
+            r, g, b = hsv_to_rgb(hue, 1.0, 1.0)
+            pygame.draw.line(self._screen, (r, g, b), (hx + i, hy), (hx + i, hy + hh))
+
+        # indicador de hue
+        hx_ind = hx + int((p.hue / 360.0) * hw)
+        pygame.draw.line(self._screen, (255, 255, 255), (hx_ind, hy - 2), (hx_ind, hy + hh + 2), width = 2)
+
+        # ---- Cuadrado S/V ----
+        sx, sy, sw, sh = p.satval_rect
+        # Se pinta con un degradado: por filas, dibuja lineas horizontales
+        # (izq -> blanco/sat 0; der -> color puro según hue)
+        r_full, g_full, b_full = hsv_to_rgb(p.hue, 1.0, 1.0)
+        
+        # Para no hacer 160x280 pixeles por frame (que ralentiza), se dibuja
+        # un degrade rápido con líneas:
+        for x_i in range(sw):
+            sat = x_i / sw
+            # En esta columna, el color va de (val = 1) arriba a (val = 0) abajo
+            # hacemos un solo color promedio para toda la columna (rápido y suficiente)
+            r, g, b = hsv_to_rgb(p.hue, sat, 1.0)
+            pygame.draw.line(self._screen, (r, g, b), (sx + x_i, sy), (sx + x_i, sy + sh))
+        # Oscurecemos de arriba a abajo con un overlay negro semitransparente
+        overlay = pygame.Surface((sw, sh), pygame.SRCALPHA)
+        for y in range(sh):
+            alpha = int(255 * (y / sh))
+            pygame.draw.line(overlay, (0, 0, 0, alpha), (0, y), (sw, y))
+        self._screen.blit(overlay, (sx, sy))
+
+        pygame.draw.rect(self._screen, (80, 80, 110), (sx, sy, sw, sh), width = 1)
+
+        # Indicador S/V
+        ix = sx + int(p.sat * sw)
+        iy = sy + int((1.0 - p.val) * sh)
+        pygame.draw.circle(self._screen, (255, 255, 255), (ix, iy), 6, width = 2)
+
+        # ---- Barra Alpha ----
+        ax, ay, aw, ah = p.alpha_rect
+        # Fondo de cuadritos para transparencia (chekcerboard)
+        cell = 6
+        for yy in range(0, ah, cell):
+            for xx in range( 0, aw, cell):
+                col = (90, 90, 100) if ((xx // cell + yy // cell) % 2 == 0) else (60, 60, 70)
+                pygame.draw.rect(self._screen, col, (ax + xx, ay + yy, cell, cell))
+            
+        # Degradado del color con alpha creciente
+        r_full, g_full, b_full = hsv_to_rgb(p.hue, p.sat, p.val)
+        grad = pygame.Surface((aw, ah), pygame.SRCALPHA)
+        for x_i in range(aw):
+            a_val = int(255 * (x_i / aw))
+            pygame.draw.line(grad, (r_full, g_full, b_full, a_val), (x_i, 0), (x_i, ah))
+        self._screen.blit(grad, (ax, ay))
+
+        # Indicador alpha
+        ax_ind = ax + int(p.alpha * aw)
+        pygame.draw.line(self._screen, (255, 255, 255), (ax_ind, ay - 2), (ax_ind, ay + ah + 2), width = 2)
+
+        # Preview del color final
+        preview_x = p.x + p.width - 80
+        preview_y = p.y + p.height - 56
+        prev = pygame.Surface((60, 30), pygame.SRCALPHA)
+        prev.fill(p.color)
+        self._screen.blit(prev, (preview_x, preview_y))
 
     def present(self) -> None:
         pygame.display.flip()
