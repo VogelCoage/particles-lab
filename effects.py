@@ -155,3 +155,71 @@ class Attractor(Effect):
             particle.acc[0] + ux * f,
             particle.acc[1] + uy * f,
         )
+
+class InteractionForce(Effect):
+    """ Atracción/repulsión entre partículas según la distancia.
+    Usa spatial hashing para evitar 0(N2): cada patícula solo compara
+    con las de su celda y las 8 vecinas.
+    - strength: magnitud de la fuerza (px/s2).
+    - radius: radio de interacción (más allá, no hay fuera).
+    - cell_size: tamaño de celda del hash (normalmente radius).
+    """
+    name = "Interaction"
+    key = "i"
+
+    def __init__(self, strength: float = 80.0, radius: float = 80.0, cell_size: float | None = None):
+        self.strength = strength
+        self.radius = radius
+        self.cell_size = cell_size if cell_size else radius
+
+    def apply(self, particle, dt: float) -> None:
+        # No se usa InteractionForce actúa a nivel de sistema.
+        pass
+
+    def apply_to_system(self, particles: list, dt: float) -> None:
+        if not self.enabled or not particles:
+            return
+
+        r = self.radius
+        r2 = r * r
+        cell = max(1.0, self.cell_size)
+
+        # Construir el hash: celda (cx, cy) -> lista de índices de partícula
+        grid: dict[tuple[int, int], list[int]] = {}
+        for i, p in enumerate(particles):
+            cx = int(p.pos[0] // cell)
+            cy = int(p.pos[1] // cell)
+            grid.setdefault((cx, cy), []).append(i)
+
+        # Para cada partícula, comparar con vecinas de su celda y 8 celdas
+        # adyacentes. Acumular fuerza  en p.acc.
+        for i, p in enumerate(particles):
+            cx = int(p.pos[0] // cell)
+            cy = int(p.pos[1] // cell)
+            fx = 0.0
+            fy = 0.0
+
+            for dx_cell in (-1, 0, 1):
+                for dy_cell in (-1, 0, 1):
+                    bucket = grid.get((cx + dx_cell, cy + dy_cell))
+                    if not bucket:
+                        continue
+                    for j in bucket:
+                        if j == i:
+                            continue
+                        q = particles[j]
+                        dx = q.pos[0] - p.pos[0]
+                        dy = q.pos[1] - p.pos[1]
+                        d2 = dx * dx + dy * dy
+                        if d2 < 1e-6 or d2 > r2:
+                            continue
+                        d = math.sqrt(d2)
+                        # Falloff lineal: fuerza máxima en el centro, 0 en el borde
+                        f = self.strength * (1.0 - d / r)
+                        # Atración: empuja hacia q (dirección +dx, +dy)
+                        ux = dx / d
+                        uy = dy / d
+                        fx += ux * f
+                        fy += uy * f
+
+                        p.acc = (p.acc[0] + fx, p.acc[1] + fy)

@@ -70,6 +70,7 @@ class PygameViewer(BaseViewer):
             pygame.display.set_caption(title)
             self._clock = pygame.time.Clock()
             self._font = pygame.font.SysFont(FONT_NAME, FONT_SIZE)
+            self._title_font = pygame.font.SysFont(FONT_NAME, FONT_SIZE + 4, bold = True)
             self._running = True
 
             # Layout: viewport a la derecha, sidebar a la izquierda
@@ -270,8 +271,8 @@ class PygameViewer(BaseViewer):
             (sep_x, self._sidebar_rect.h),
             width = 2,
         )
-        title = self._font.render("Ajustes", True, (230, 230, 240))
-        self._screen.blit(title, (self._sidebar_rect.x + 16, 12))
+        title = self._title_font.render("Ajustes", True, (230, 230, 240))
+        self._screen.blit(title, (self._sidebar_rect.x + 16, 16))
 
     def _draw_widgets(self) -> None:
         # sliders sueltos

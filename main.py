@@ -7,7 +7,8 @@ from config import (
     WINDOW_W, WINDOW_H, TITLE, SIDEBAR_W,
 )
 from effects import (
-    Gravity, Drag, ColorFade, TrailEffect, BoundaryEffect, Attractor,
+    Gravity, Drag, ColorFade, TrailEffect,
+    BoundaryEffect, Attractor, InteractionForce,
 )
 from particle_system import ParticleSystem
 from ui import Slider, Toggle, ColorButton, HSVAPopover
@@ -27,10 +28,10 @@ def main() -> None:
     trail = TrailEffect()
     boundary = BoundaryEffect(rect = viewer.viewport_rect, restitution = 0.8)
     attractor = Attractor(pos = (0.0, 0.0), strength = 1500.0, radius = 260.0)
+    interaction = InteractionForce(strength = 80.0, radius = 80.00)
 
-    system = ParticleSystem(effects = [gravity, drag, color_fade, trail, boundary, attractor])
+    system = ParticleSystem(effects = [gravity, drag, color_fade, trail, boundary, attractor, interaction])
 
-    
     #system.add_effect(attractor)
 
     # ---- Geometría del sidebar ----
@@ -40,45 +41,55 @@ def main() -> None:
     # ---- Sliders de parámetros globales ----
     slider_speed = Slider(
         "Speed max", 50, 600, system.speed_max,
-        SIDEBAR_X, 120, width = COL_W,
+        SIDEBAR_X, 80, width = COL_W,
         on_change = lambda v: setattr(system, "speed_max", v),
     )
     slider_life = Slider(
         "Life", 0.2, 4.0, system.life,
-        SIDEBAR_X, 180, width = COL_W,
+        SIDEBAR_X, 140, width = COL_W,
         on_change = lambda v: setattr(system, "life", v),
     )
     slider_gravity = Slider(
         "Gravity", -1200, 1200, gravity.g,
-        SIDEBAR_X, 250, width = COL_W,
+        SIDEBAR_X, 200, width = COL_W,
         on_change = lambda v: setattr(gravity, "g", v),
     )
     slider_drag = Slider(
         "Drag", 0.0, 6.0, drag.k,
-        SIDEBAR_X, 320, width = COL_W,
+        SIDEBAR_X, 260, width = COL_W,
         on_change = lambda v: setattr(drag, "k", v),
     )
     slider_trail = Slider(
         "Trail length", 0.0, 30.0, trail.length,
-        SIDEBAR_X, 390, width = COL_W,
+        SIDEBAR_X, 320, width = COL_W,
         on_change = lambda v: setattr(trail, "length", v),
     )
     slider_attr = Slider(
         "Attractor k", 0.0, 3000.0, attractor.strength,
-        SIDEBAR_X, 460, width = COL_W,
+        SIDEBAR_X, 380, width = COL_W,
         on_change = lambda v: setattr(attractor, "strength", v),
     )
-    for s in (slider_speed, slider_life, slider_gravity, slider_drag, slider_trail, slider_attr):
+    slider_inter_k = Slider(
+        "Interaction k", -500.0, 500.0, interaction.strength,
+        SIDEBAR_X, 440, width = COL_W,
+        on_change = lambda v: setattr(interaction, "strength", v),
+    )
+    Slider_inter_r = Slider(
+        "Interaction R", 20.0, 200.0, interaction.radius,
+        SIDEBAR_X, 500, width = COL_W,
+        on_change = lambda v: setattr(interaction, "radius", v),
+    )
+    for s in (slider_speed, slider_life, slider_gravity, slider_drag, slider_trail, slider_attr, slider_inter_k, Slider_inter_r):
         viewer.add_slider(s)
 
     # ---- Switches de efectos ----
     toggles = []
-    effects_list = [gravity, drag, color_fade, trail, boundary, attractor]
+    effects_list = [gravity, drag, color_fade, trail, boundary, attractor, interaction]
     
     # Layout: dos columnas dentro del sidebar
     TOGGLE_COL_X = [SIDEBAR_X, SIDEBAR_X + COL_W // 2 + 12] # 2 columnas
-    TOGGLE_Y0 = 520
-    TOGGLE_DY = 44
+    TOGGLE_Y0 = 530
+    TOGGLE_DY = 38
 
     for i, eff in enumerate(effects_list):
         col = i % 2                 # 0 o 1
@@ -98,7 +109,7 @@ def main() -> None:
     popover = HSVAPopover(
         color = system.color,
         x = SIDEBAR_W + 24,         # aparece a la derecha del sidebar
-        y = WINDOW_H - 360,
+        y = WINDOW_H - 380,
         height = 360,
         on_change = lambda c: setattr(system, "color", c),
     )
@@ -112,7 +123,7 @@ def main() -> None:
         "Color",
         color = system.color,
         x = SIDEBAR_X,
-        y = WINDOW_H - 90,
+        y = WINDOW_H - 70,
         size = 44,
         on_click = on_color_button_click,
     )

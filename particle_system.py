@@ -61,6 +61,12 @@ class ParticleSystem:
             self.particles.append(Particle(pos, vel, life, size, self.color))
 
     def update(self, dt: float) -> None:
+        # Efectos "de sistema" (pares, colisiones globales, etc.)
+        for effect in self.effects:
+            if effect.enabled and hasattr(effect, "apply_to_system"):
+                effect.apply_to_system(self.particles, dt)
+
+        # Efectos normales, partícula por partícula
         for p in self.particles:
             p.update(dt, self.effects)
         # Purga: solo sobreviven las que siguen vivas
