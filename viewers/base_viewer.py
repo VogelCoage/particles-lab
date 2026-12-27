@@ -14,11 +14,27 @@ class MouseClickEvent:
     in_viewport: bool = True            # True si el click fue dentro del área de muestreo
 
 @dataclass
+class MouseDownEvent:
+    pos: tuple[float, float]
+    button: str
+
+@dataclass
+class MouseUpEvent:
+    pos: tuple[float, float]
+    button: str
+
+@dataclass
+class MouseMoveEvent:
+    pos: tuple[float, float]
+    buttons: tuple[int, ...]
+
+@dataclass
 class QuitEvent:
     pass
 
 Event = (
-    KeyEvent | MouseClickEvent | QuitEvent
+    KeyEvent | MouseClickEvent | MouseDownEvent |
+    MouseUpEvent | MouseUpEvent | QuitEvent
  ) # devuelve una lista donde cada elemento es un KeyEvent, un MouseClickEvent o un QuitEvent
 
 class BaseViewer(ABC):
@@ -75,3 +91,7 @@ class BaseViewer(ABC):
     @property
     @abstractmethod
     def fps(self) -> float: ...
+
+    @property
+    @abstractmethod
+    def mouse_pos(self) -> tuple[float, float]: ...

@@ -10,7 +10,7 @@ class Particle:
         self.max_life = life                # vida inicial (para % de vida)
         self.size = size
         self.color = color                  # (r, g, b, a) cada uno 0..255
-        self.trail_size = False             # 0 = sin estela; > 0 = radio de estela
+        self.trail_size = 5             # 0 = sin estela; > 0 = radio de estela
 
     def update(self, dt: float, effects: list) -> None:
         # Los efectos pueden modificar vel/acc/color/trail_size

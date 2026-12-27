@@ -9,7 +9,7 @@ os.environ["SDL_RENDER_DRIVER"] = "opengl"
 import pygame
 from config import FPS, FONT_NAME, FONT_SIZE, SIDEBAR_W
 from viewers.base_viewer import (
-    BaseViewer, KeyEvent, MouseClickEvent, QuitEvent, Event,
+    BaseViewer, KeyEvent, MouseClickEvent, QuitEvent, Event, MouseDownEvent, MouseUpEvent, MouseMoveEvent
 )
 from ui import Slider, Toggle, ColorButton, HSVAPopover, hsv_to_rgb, rgb_to_hsv
 
@@ -17,11 +17,13 @@ _KEYMAP = {
     pygame.K_SPACE: "space",
     pygame.K_r: "r",
     pygame.K_ESCAPE: "esc",
+    pygame.K_b: "b",
     pygame.K_g: "g",
     pygame.K_d: "d",
     pygame.K_t: "t",
     pygame.K_c: "c",
     pygame.K_f: "f",
+    pygame.K_x: "x",
     pygame.K_1: "1",
     pygame.K_2: "2",
     pygame.K_3: "3",
@@ -35,6 +37,8 @@ class PygameViewer(BaseViewer):
         self._running = False
         self._dt = 0.0
         self._fps = 0.0
+        self._mouse_pos: tuple[float, float] = (0.0, 0.0)
+        self._right_down = False
 
         self.sliders: list[Slider] = []
         self.toggles: list[Toggle] = []
@@ -48,6 +52,10 @@ class PygameViewer(BaseViewer):
     @property
     def fps(self) -> float:
         return self._fps
+
+    @property
+    def mouse_pos(self) -> tuple[float, float]:
+        return self._mouse_pos
 
     @property
     def viewport_rect(self) -> tuple[int, int, int, int]:
@@ -161,11 +169,15 @@ class PygameViewer(BaseViewer):
             
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
                 if self._viewport_rect and self._viewport_rect.collidepoint(ev.pos):
-                    events.append(MouseClickEvent(pos = ev.pos, button = "right", in_viewport = True))
+                    self._right_down = True
+                    events.append(MouseDownEvent(pos = ev.pos, button = "right"))
 
             elif ev.type == pygame.MOUSEMOTION:
+                self._mouse_pos = ev.pos
+                # Arrastre de sliders
                 if self._active_slider:
                     self._active_slider.set_from_x(ev.pos[0])
+                # Arrastre dentro del popover
                 if self.popover and self.popover.open and self.popover.dragging:
                     if self.popover.dragging == "hue":
                         self.popover.set_hue_from_pos(ev.pos)
@@ -173,6 +185,9 @@ class PygameViewer(BaseViewer):
                         self.popover.set_satval_from_pos(ev.pos)
                     elif self.popover.dragging == "alpha":
                         self.popover.set_alpha_from_pos(ev.pos)
+                # Movimiento en el viewpor (para el atractor)
+                if self._viewport_rect and self._viewport_rect.collidepoint(ev.pos):
+                    events.append(MouseMoveEvent(pos = ev.pos, buttons = ev.buttons))
 
             elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
                 if self._active_slider:
@@ -180,6 +195,12 @@ class PygameViewer(BaseViewer):
                     self._active_slider = None
                 if self.popover:
                     self.popover.dragging = None
+
+            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 3:
+                if self._right_down:
+                    self._right_down = False
+                    events.append(MouseUpEvent(pos = ev.pos, button = "right"))
+                    
         return events
 
     def clock(self) -> float:
@@ -199,7 +220,13 @@ class PygameViewer(BaseViewer):
             # Trail (halo detrás)
             if p.trail_size > 0:
                 tr = int(p.trail_size)
-                trail_col = (col[0] // 2, col[1] // 2, col[2] // 2, max(0, col[3] // 3))
+                trail_alpha = max(40, int(col[3] * 0.55))
+                trail_col = (
+                    int(col[0] * 0.7),
+                    int(col[1] * 0.7),
+                    int(col[2] * 0.7),
+                    trail_alpha,
+                )
                 surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
                 pygame.draw.circle(surf, trail_col, (tr, tr), tr)
                 self._screen.blit(surf, (x - tr, y - tr))
@@ -228,6 +255,11 @@ class PygameViewer(BaseViewer):
         self._draw_sidebar()
         self._draw_widgets()
         self._draw_popover()
+
+    def draw_attractor(self, pos, radius, repel = False):
+        col = (255, 120, 120) if repel else (120, 200, 255)
+        pygame.draw.circle(self._screen, col, (int(pos[0]), int(pos[1])), int(radius), width = 1)
+        pygame.draw.circle(self._screen, col, (int(pos[0]), int(pos[1])), 4)
 
     def _draw_sidebar(self) -> None:
         pygame.draw.rect(self._screen, (24, 24, 34), self._sidebar_rect)

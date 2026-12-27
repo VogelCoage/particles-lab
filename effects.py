@@ -1,5 +1,6 @@
 # Clase abstracta Effect + NullEffect (trivial)
 from abc import ABC, abstractmethod
+import math
 
 class Effect(ABC):
     """ Contrato base de todo efecto,
@@ -68,5 +69,89 @@ class TrailEffect(Effect):
     dibuje una estela. El viewer consulta el flag."""
     name = "Trail"
     key = "t"
+
+    def __init__(self, length: float = 6.0):
+        self.length = length
+
     def apply(self, particle, dt: float) -> None:
-        particle.trail_size = int(particle.size) + 4
+        particle.trail_size = int(particle.size + self.length)
+
+class BoundaryEffect(Effect):
+    """ Rebote de partículas contra los bordes del viewport.
+    rect = (x, y, w, h) en coordenadas de la pantalla.
+    restitución == 1.0 -> rebote perfecto; 0.0 -> se queda pegada.
+     """
+    name = "Boundary"
+    key = "b"
+
+    def __init__(self, rect = (0, 0, 0, 0), restitution: float = 0.8):
+        self.rect = rect
+        self.restitution = restitution
+
+    def apply(self, particle, dt: float) -> None:
+        x, y, w, h = self.rect
+        if w <= 0 or h <= 0:
+            return
+
+        px, py = particle.pos
+        vx, vy = particle.vel
+
+        # Pared izquierda / derecha
+        if px < x:
+            particle.pos = (x, py)
+            particle.vel = (- vx * self.restitution, vy)
+        elif px > x + w:
+            particle.pos = (x + w, py)
+            particle.vel = (- vx * self.restitution, vy)
+
+        # Pared superior / inferior
+        if py < y:
+            particle.pos = (px, y)
+            particle.vel = (particle.vel[0], -vy * self.restitution)
+        elif py > y + h:
+            particle.pos = (px, y + h)
+            particle.vel = (particle.vel[0], -vy * self.restitution)
+
+class Attractor(Effect):
+    """ Atrae o repele partículas hacia/desde un punto (el cursor).
+    - active: si False, no hace nada (controlado por click derecho).
+    - repel: True = repele, False atrae.
+    - strength: magnitud de la fuerza (px/s).
+    - radius: solo afecta a partículas dentro de este radio.
+    """
+    name = "Attractor"
+    key = "a"
+
+    def __init__(self, pos = (0.0, 0.0), strength: float = 600.0,
+                 radius: float = 260.0, active: bool = False,
+                 repel: bool = False):
+        self.pos = pos
+        self.strength = strength
+        self.radius = radius
+        self.active = active
+        self.repel = repel
+
+    def apply(self, particle, dt: float) -> None:
+        if not self.active:
+            return
+        dx = self.pos[0] - particle.pos[0]
+        dy = self.pos[1] - particle.pos[1]
+        dist2 = dx * dx + dy * dy
+        if dist2 < 1e-6 or dist2 > self.radius * self.radius:
+            return
+
+        dist = math.sqrt(dist2)
+        # Falloff lineal: máxima fuerza cerca del cursor, 0 en el
+        # borde del radio
+        falloff = 1.0 - (dist / self.radius)
+        # Fuerza inversamente proporcional a la distancia (cuave en
+        # el centro)
+        f = self.strength * falloff
+        if self.repel:
+            f = -f
+        ux = dx / dist
+        uy = dy / dist
+        particle.acc = (
+            particle.acc[0] + ux * f,
+            particle.acc[1] + uy * f,
+        )

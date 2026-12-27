@@ -29,7 +29,7 @@ class ParticleSystem:
         self.preset = "default"
 
     def add_effect(self, effect) -> None:
-        self.effects.append(self.effect)
+        self.effects.append(effect)
 
     def emit_burst(self, pos, count: int | None = None) -> None:
         n = count if count is not None else self.burst_count

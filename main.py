@@ -6,11 +6,14 @@
 from config import (
     WINDOW_W, WINDOW_H, TITLE, SIDEBAR_W,
 )
-from effects import Gravity, Drag, ColorFade, TrailEffect
+from effects import (
+    Gravity, Drag, ColorFade, TrailEffect, BoundaryEffect, Attractor,
+)
 from particle_system import ParticleSystem
 from ui import Slider, Toggle, ColorButton, HSVAPopover
 from viewers import (
-    PygameViewer, KeyEvent, MouseClickEvent, QuitEvent,
+    PygameViewer, KeyEvent, MouseClickEvent,
+    MouseDownEvent, MouseUpEvent, MouseMoveEvent, QuitEvent,
 )
 
 def main() -> None:
@@ -22,8 +25,13 @@ def main() -> None:
     drag = Drag(1.2)
     color_fade = ColorFade()
     trail = TrailEffect()
+    boundary = BoundaryEffect(rect = viewer.viewport_rect, restitution = 0.8)
+    attractor = Attractor(pos = (0.0, 0.0), strength = 1500.0, radius = 260.0)
 
-    system = ParticleSystem(effects = [gravity, drag, color_fade, trail])
+    system = ParticleSystem(effects = [gravity, drag, color_fade, trail, boundary, attractor])
+
+    
+    #system.add_effect(attractor)
 
     # ---- Geometría del sidebar ----
     SIDEBAR_X = 24
@@ -37,32 +45,49 @@ def main() -> None:
     )
     slider_life = Slider(
         "Life", 0.2, 4.0, system.life,
-        SIDEBAR_X, 200, width = COL_W,
+        SIDEBAR_X, 180, width = COL_W,
         on_change = lambda v: setattr(system, "life", v),
     )
     slider_gravity = Slider(
         "Gravity", -1200, 1200, gravity.g,
-        SIDEBAR_X, 280, width = COL_W,
+        SIDEBAR_X, 250, width = COL_W,
         on_change = lambda v: setattr(gravity, "g", v),
     )
     slider_drag = Slider(
         "Drag", 0.0, 6.0, drag.k,
-        SIDEBAR_X, 360, width = COL_W,
+        SIDEBAR_X, 320, width = COL_W,
         on_change = lambda v: setattr(drag, "k", v),
     )
-    for s in (slider_speed, slider_life, slider_gravity, slider_drag):
+    slider_trail = Slider(
+        "Trail length", 0.0, 30.0, trail.length,
+        SIDEBAR_X, 390, width = COL_W,
+        on_change = lambda v: setattr(trail, "length", v),
+    )
+    slider_attr = Slider(
+        "Attractor k", 0.0, 3000.0, attractor.strength,
+        SIDEBAR_X, 460, width = COL_W,
+        on_change = lambda v: setattr(attractor, "strength", v),
+    )
+    for s in (slider_speed, slider_life, slider_gravity, slider_drag, slider_trail, slider_attr):
         viewer.add_slider(s)
 
     # ---- Switches de efectos ----
     toggles = []
-    effects_list = [gravity, drag, color_fade, trail]
-    toggle_y0 = 460
+    effects_list = [gravity, drag, color_fade, trail, boundary, attractor]
+    
+    # Layout: dos columnas dentro del sidebar
+    TOGGLE_COL_X = [SIDEBAR_X, SIDEBAR_X + COL_W // 2 + 12] # 2 columnas
+    TOGGLE_Y0 = 520
+    TOGGLE_DY = 44
+
     for i, eff in enumerate(effects_list):
+        col = i % 2                 # 0 o 1
+        row = i // 2                # 0, 1 o 2
         tg = Toggle(
             eff.name,
             value = eff.enabled,
-            x = SIDEBAR_X,
-            y = toggle_y0 + i * 44,
+            x = TOGGLE_COL_X[col],
+            y = TOGGLE_Y0 + row * TOGGLE_DY,
             on_change = lambda v, e = eff: setattr(e, "enabled", v),
         )
         viewer.add_toggle(tg)
@@ -121,6 +146,8 @@ def main() -> None:
                     paused = not paused
                 elif ev.key == "r":
                     system.clear()
+                elif ev.key == "x":
+                    attractor.repel = not attractor.repel
                 elif ev.key == "1":
                     system.preset = "default"
                 elif ev.key == "2":
@@ -137,11 +164,26 @@ def main() -> None:
                 if ev.button == "left" and ev.in_viewport:
                     system.emit_burst(ev.pos)
 
+            elif isinstance(ev, MouseDownEvent):
+                if ev.button == "right":
+                    attractor.active = True
+                    attractor.pos = ev.pos
+
+            elif isinstance(ev, MouseUpEvent):
+                if ev.button == "right":
+                    attractor.active = False
+
+            elif isinstance(ev, MouseMoveEvent):
+                if attractor.active:
+                    attractor.pos = ev.pos
+
         if not paused:
             system.update(dt)
 
         viewer.clear((15, 15, 22))
         viewer.draw_particles(system.particles)
+        if attractor.active:
+            viewer.draw_attractor(attractor.pos, attractor.radius, attractor.repel)
         viewer.draw_hud({
             "fps": viewer.fps,
             "n": len(system),
