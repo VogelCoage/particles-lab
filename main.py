@@ -8,7 +8,7 @@ from config import (
 )
 from effects import (
     Gravity, Drag, ColorFade, TrailEffect,
-    BoundaryEffect, Attractor, InteractionForce,
+    BoundaryEffect, Attractor, InteractionForce, MATRIX_PRESETS
 )
 from particle_system import ParticleSystem
 from ui import Slider, Toggle, ColorButton, HSVAPopover
@@ -18,14 +18,6 @@ from viewers import (
 )
 
 def main() -> None:
-    matrix_predador = [
-        [ 0.4,  0.7, -0.2, -0.3],
-        [-0.3,  0.4,  0.7, -0.2],
-        [-0.2, -0.3,  0.4,  0.7],
-        [ 0.7, -0.2, -0.3,  0.4],
-    ]
-
-
     viewer = PygameViewer()
     viewer.setup(WINDOW_W, WINDOW_H, TITLE)
 
@@ -36,7 +28,8 @@ def main() -> None:
     trail = TrailEffect()
     boundary = BoundaryEffect(rect = viewer.viewport_rect, restitution = 0.8)
     attractor = Attractor(pos = (0.0, 0.0), strength = 1500.0, radius = 260.0)
-    interaction = InteractionForce(strength = 350.0, radius = 90.00, matrix = matrix_predador)
+    interaction = InteractionForce(strength = 350.0, radius = 90.00)
+    preset_name = "Normal" # Nombre del preset activo de interacción
 
     system = ParticleSystem(effects = [gravity, drag, color_fade, trail, boundary, attractor, interaction])
     color_fade.enabled = False
@@ -79,7 +72,7 @@ def main() -> None:
         on_change = lambda v: setattr(attractor, "strength", v),
     )
     slider_inter_k = Slider(
-        "Interaction k", -500.0, 500.0, interaction.strength,
+        "Interaction k", -1500.0, 1500.0, interaction.strength,
         SIDEBAR_X, 440, width = COL_W,
         on_change = lambda v: setattr(interaction, "strength", v),
     )
@@ -175,6 +168,21 @@ def main() -> None:
                     system.preset = "humo"
                 elif ev.key == "3":
                     system.preset = "explosion"
+                elif ev.key == "4":
+                    preset_name = "Predador"
+                    interaction.matrix = MATRIX_PRESETS[preset_name]
+                elif ev.key == "5":
+                    preset_name = "Células"
+                    interaction.matrix = MATRIX_PRESETS[preset_name]
+                elif ev.key == "6":
+                    preset_name = "Caos"
+                    interaction.matrix = MATRIX_PRESETS[preset_name]
+                elif ev.key == "7":
+                    preset_name = "Enjambre"
+                    interaction.matrix = MATRIX_PRESETS[preset_name]
+                elif ev.key == "8":
+                    preset_name = "Normal"
+                    interaction.matrix = MATRIX_PRESETS[preset_name]
                 else:
                     # Sincroniza toggles con las teclas
                     for eff, tg in zip(effects_list, toggles):
@@ -209,6 +217,7 @@ def main() -> None:
             "fps": viewer.fps,
             "n": len(system),
             "preset": system.preset,
+            "matrix": preset_name,
         })
 
         viewer.present()

@@ -27,6 +27,11 @@ _KEYMAP = {
     pygame.K_1: "1",
     pygame.K_2: "2",
     pygame.K_3: "3",
+    pygame.K_4: "4",
+    pygame.K_5: "5",
+    pygame.K_6: "6",
+    pygame.K_7: "7",
+    pygame.K_8: "8",
 }
 
 class PygameViewer(BaseViewer):
@@ -259,6 +264,7 @@ class PygameViewer(BaseViewer):
             f"FPS: {data.get('fps', 0):.0f}",
             f"N: {data.get('n', 0)}",
             f"Preset: {data.get('preset', '_')}",
+            f"Matrix: {data.get('matrix', '_')}",
         ]
 
         line_h = int(FONT_SIZE * 1.3)

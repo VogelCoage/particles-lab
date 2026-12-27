@@ -2,6 +2,42 @@
 from abc import ABC, abstractmethod
 import math
 
+# Presets de matriz 4x4 para InteractionForce.
+# Cada fila i, columna j: fuerza que ejerce el tipo j sobre el tipo i.
+# positivo = atrae, negativo = repele.
+MATRIX_PRESETS: dict[str, list[list[float]]] = {
+    "Predador": [
+        [0.4, 0.7, -0.2, -0.3],
+        [-0.3, 0.4, 0.7, -0.2],
+        [-0.2, -0.3, 0.4, 0.7],
+        [0.7, -0.2, -0.3, 0.4],
+    ],
+    "Células": [
+        [0.6, -0.4, -0.4, -0.4],
+        [-0.4, 0.6, -0.4, -0.4],
+        [-0.4, -0.4, 0.6, -0.4],
+        [-0.4, -0.4, -0.4, 0.6],
+    ],
+    "Caos": [
+        [0.5, -0.8, 0.3, -0.6],
+        [-0.7, 0.4, -0.5, 0.8],
+        [0.6, -0.2, 0.5, -0.7],
+        [-0.4, 0.7, -0.6, 0.3],
+    ],
+    "Enjambre": [
+        [ 0.8,  0.3,  0.3,  0.3],
+        [ 0.3,  0.8,  0.3,  0.3],
+        [ 0.3,  0.3,  0.8,  0.3],
+        [ 0.3,  0.3,  0.3,  0.8],
+    ],
+    "Normal": [
+        [0.5, -0.3, 0.2, -0.4],
+        [-0.3, 0.5, -0.2, 0.3],
+        [0.2, -0.2, 0.5, -0.3],
+        [-0.4, 0.3, -0.3, 0.5],
+    ],
+}
+
 class Effect(ABC):
     """ Contrato base de todo efecto,
     cualquier subclase debe implementar apply(particle, dt). """
@@ -171,12 +207,7 @@ class InteractionForce(Effect):
         self.strength = strength
         self.radius = radius
         self.cell_size = radius
-        self.matrix = matrix if matrix else [
-            [0.5, -0.3, 0.2, -0.4],
-            [-0.3, 0.5, -0.2, 0.3],
-            [0.2, -0.2, 0.5, -0.3],
-            [-0.4, 0.3, -0.3, 0.5],
-        ]
+        self.matrix = matrix if matrix else MATRIX_PRESETS["Normal"]
 
     def apply(self, particle, dt: float) -> None:
         # No se usa InteractionForce actúa a nivel de sistema.
