@@ -1,8 +1,11 @@
 # Clase Particle
 class Particle:
-    __slots__ = ("pos", "vel", "acc", "life", "max_life", "size", "color", "trail_size")
+    __slots__ = (
+        "pos", "vel", "acc", "life", "max_life",
+        "size", "color", "trail_size", "kind",
+    )
 
-    def __init__(self, pos, vel, life, size, color):
+    def __init__(self, pos, vel, life, size, color, kind: int = 0):
         self.pos = pos                      # (x, y)
         self.vel = vel                      # (vx, vy)
         self.acc = (0.0, 0.0)               # (ax, ay) acumulador por frame
@@ -10,7 +13,8 @@ class Particle:
         self.max_life = life                # vida inicial (para % de vida)
         self.size = size
         self.color = color                  # (r, g, b, a) cada uno 0..255
-        self.trail_size = 5             # 0 = sin estela; > 0 = radio de estela
+        self.trail_size = 0             # 0 = sin estela; > 0 = radio de estela
+        self.kind = kind
 
     def update(self, dt: float, effects: list) -> None:
         # Los efectos pueden modificar vel/acc/color/trail_size

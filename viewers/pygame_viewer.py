@@ -73,6 +73,9 @@ class PygameViewer(BaseViewer):
             self._title_font = pygame.font.SysFont(FONT_NAME, FONT_SIZE + 4, bold = True)
             self._running = True
 
+            self._trail_buf = pygame.Surface((width, height)).convert()
+            self._trail_buf.fill((15, 15, 22))
+
             # Layout: viewport a la derecha, sidebar a la izquierda
             self._sidebar_rect = pygame.Rect(0, 0, SIDEBAR_W, height)
             self._viewport_rect = pygame.Rect(SIDEBAR_W, 0, width - SIDEBAR_W, height)
@@ -210,9 +213,18 @@ class PygameViewer(BaseViewer):
         return self._dt
 
     def clear(self, bg_color) -> None:
-        self._screen.fill(bg_color[:3])
+        # Velo semitransparente: cuanto más bajo el alpha, más larga
+        # la estela.
+        # 255 = limpia toda la estela cada frame; 10-30 = estela larga
+        # y suave.
+        fade_alpha = 45
+        veil = pygame.Surface(self._trail_buf.get_size(), pygame.SRCALPHA)
+        veil.fill((bg_color[0], bg_color[1], bg_color[2], fade_alpha))
+        self._trail_buf.blit(veil, (0, 0))
+        # Enviamos el buffer al screen(este blit no tiene alpha: sustituye)
 
     def draw_particles(self, particles: list) -> None:
+        target = self._trail_buf
         for p in particles:
             x, y = int(p.pos[0]), int(p.pos[1])
             r = max(1, int(p.size))
@@ -230,15 +242,17 @@ class PygameViewer(BaseViewer):
                 )
                 surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
                 pygame.draw.circle(surf, trail_col, (tr, tr), tr)
-                self._screen.blit(surf, (x - tr, y - tr))
+                target.blit(surf, (x - tr, y - tr))
 
             #cuerpo                
             if col[3] >= 250:
-                pygame.draw.circle(self._screen, col[:3], (x, y), r)
+                pygame.draw.circle(target, col[:3], (x, y), r)
             else:
                 surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
                 pygame.draw.circle(surf, col, (r + 1, r + 1), r)
-                self._screen.blit(surf, (x - r - 1, y - r - 1))
+                target.blit(surf, (x - r - 1, y - r - 1))
+
+        self._screen.blit(self._trail_buf, (0, 0))
 
     def draw_hud(self, data: dict) -> None:
         lines = [
@@ -405,6 +419,9 @@ class PygameViewer(BaseViewer):
 
     def present(self) -> None:
         pygame.display.flip()
+
+    def clear_trail_buffer(self) -> None:
+        self._trail_buf.fill((15, 15, 22))
 
     def is_running(self) -> bool:
         return self._running

@@ -18,20 +18,29 @@ from viewers import (
 )
 
 def main() -> None:
+    matrix_predador = [
+        [ 0.4,  0.7, -0.2, -0.3],
+        [-0.3,  0.4,  0.7, -0.2],
+        [-0.2, -0.3,  0.4,  0.7],
+        [ 0.7, -0.2, -0.3,  0.4],
+    ]
+
+
     viewer = PygameViewer()
     viewer.setup(WINDOW_W, WINDOW_H, TITLE)
 
     # ---- Efectos ----
     gravity = Gravity(400.0)
-    drag = Drag(1.2)
+    drag = Drag(0.3)
     color_fade = ColorFade()
     trail = TrailEffect()
     boundary = BoundaryEffect(rect = viewer.viewport_rect, restitution = 0.8)
     attractor = Attractor(pos = (0.0, 0.0), strength = 1500.0, radius = 260.0)
-    interaction = InteractionForce(strength = 80.0, radius = 80.00)
+    interaction = InteractionForce(strength = 350.0, radius = 90.00, matrix = matrix_predador)
 
     system = ParticleSystem(effects = [gravity, drag, color_fade, trail, boundary, attractor, interaction])
-
+    color_fade.enabled = False
+    system.life = 3.5
     #system.add_effect(attractor)
 
     # ---- Geometría del sidebar ----
@@ -45,7 +54,7 @@ def main() -> None:
         on_change = lambda v: setattr(system, "speed_max", v),
     )
     slider_life = Slider(
-        "Life", 0.2, 4.0, system.life,
+        "Life", 0.0, 8.0, system.life,
         SIDEBAR_X, 140, width = COL_W,
         on_change = lambda v: setattr(system, "life", v),
     )
@@ -157,6 +166,7 @@ def main() -> None:
                     paused = not paused
                 elif ev.key == "r":
                     system.clear()
+                    viewer.clear_trail_buffer()
                 elif ev.key == "x":
                     attractor.repel = not attractor.repel
                 elif ev.key == "1":

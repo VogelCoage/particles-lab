@@ -8,6 +8,13 @@ from config import (
 from particle import Particle
 import math
 
+PALETTE_KINDS = [
+    (255, 100, 100, 255),
+    (100, 255, 120, 255),
+    (120, 180, 255, 255),
+    (255, 230, 100, 255),
+]
+
 class ParticleSystem:
     def __init__(self, effects = None, color = PARTICLE_COLOR):
         self.particles: list[Particle] = []
@@ -58,7 +65,9 @@ class ParticleSystem:
                    speed * math.sin(angle))
             life = self.life * life_mult * random.uniform(0.6, 1.1)
             size = random.uniform(size_min, size_max)
-            self.particles.append(Particle(pos, vel, life, size, self.color))
+            kind = random.randint(0, 3)
+            color = PALETTE_KINDS[kind]
+            self.particles.append(Particle(pos, vel, life, size, color, kind))
 
     def update(self, dt: float) -> None:
         # Efectos "de sistema" (pares, colisiones globales, etc.)

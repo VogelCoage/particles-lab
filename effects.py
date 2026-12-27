@@ -48,7 +48,7 @@ class ColorFade(Effect):
     a medida que su vida se agota (t = 1 al nacer, t = 0 al morir). """
     name = "ColorFade"
     key = "c"
-    def __init__(self, fade_to = (15, 15, 22, 0)):
+    def __init__(self, fade_to = (15, 15, 22, 60)):
         self.fade_to = fade_to
 
     def apply(self, particle, dt: float) -> None:
@@ -167,10 +167,16 @@ class InteractionForce(Effect):
     name = "Interaction"
     key = "i"
 
-    def __init__(self, strength: float = 80.0, radius: float = 80.0, cell_size: float | None = None):
+    def __init__(self, strength: float = 350.0, radius: float = 90.0, matrix: list[list[float]] | None = None):
         self.strength = strength
         self.radius = radius
-        self.cell_size = cell_size if cell_size else radius
+        self.cell_size = radius
+        self.matrix = matrix if matrix else [
+            [0.5, -0.3, 0.2, -0.4],
+            [-0.3, 0.5, -0.2, 0.3],
+            [0.2, -0.2, 0.5, -0.3],
+            [-0.4, 0.3, -0.3, 0.5],
+        ]
 
     def apply(self, particle, dt: float) -> None:
         # No se usa InteractionForce actúa a nivel de sistema.
@@ -215,11 +221,11 @@ class InteractionForce(Effect):
                             continue
                         d = math.sqrt(d2)
                         # Falloff lineal: fuerza máxima en el centro, 0 en el borde
-                        f = self.strength * (1.0 - d / r)
+                        f = self.strength * self.matrix[p.kind][q.kind] * (1.0 - d / r)
                         # Atración: empuja hacia q (dirección +dx, +dy)
                         ux = dx / d
                         uy = dy / d
                         fx += ux * f
                         fy += uy * f
 
-                        p.acc = (p.acc[0] + fx, p.acc[1] + fy)
+            p.acc = (p.acc[0] + fx, p.acc[1] + fy)
