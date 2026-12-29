@@ -193,6 +193,7 @@ def main() -> None:
                     print("Preset guardado en: ", PRESET_FILE)
                 elif ev.key == "l":
                     loaded = load_preset(PRESET_FILE, system, effects_list, MATRIX_PRESETS)
+                    print("loaded =", repr(loaded))
                     if loaded:
                         preset_name = loaded
                         # Sincroniza los toggles con los enabled de los efectos

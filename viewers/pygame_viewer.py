@@ -49,6 +49,10 @@ class PygameViewer(BaseViewer):
         self._mouse_pos: tuple[float, float] = (0.0, 0.0)
         self._right_down = False
 
+        self._scroll_y: int = 0                     # desplazamiento vertical actual del sidebar
+        self._scroll_max: int = 0                   # máximo desplazamiento (calculado en draw)
+        self._content_h: int = 0                    # altura total del contenido de widgets
+
         self.sliders: list[Slider] = []
         self.toggles: list[Toggle] = []
         self.color_buttons: list[ColorButton] = []
@@ -106,20 +110,24 @@ class PygameViewer(BaseViewer):
 
     # --- hit testing ---
     def _hit_slider(self, pos):
+        # pos viene en coordenadas de pantalla; rstamos el offset para comparar con s.x, s.y
+        px, py = pos[0], pos[1] - self._scroll_y
         for s in self.sliders:
-            if s.hit(pos):
+            if s.hit((px, py)):
                 return s
         return None
 
     def _hit_toggle(self, pos):
+        px, py = pos[0], pos[1] - self._scroll_y
         for t in self.toggles:
-            if t.hit(pos):
+            if t.hit((px, py)):
                 return t
         return None
 
     def _hit_color_button(self, pos):
+        px, py = pos[0], pos[1] - self._scroll_y
         for b in self.color_buttons:
-            if b.hit(pos):
+            if b.hit((px, py)):
                 return b
         return None
 
@@ -216,6 +224,15 @@ class PygameViewer(BaseViewer):
                 if self._right_down:
                     self._right_down = False
                     events.append(MouseUpEvent(pos = ev.pos, button = "right"))
+
+            elif ev.type == pygame.MOUSEWHEEL:
+                # Solo hacemos el scroll si el cursor está sobre el sidebar
+                mouse_pos = pygame.mouse.get_pos()
+                if self._sidebar_rect and self._sidebar_rect.collidepoint(mouse_pos):
+                    self._scroll_y += ev.y * 40             # 40px por "click"de rueda
+                    # Clamp: no permitir scroll más allá del contenido
+                    self._scroll_y = min(0, self._scroll_y)
+                    self._scroll_y = max(-self._scroll_max, self._scroll_y)
                     
         return events
 
@@ -285,6 +302,12 @@ class PygameViewer(BaseViewer):
             surf = self._font.render(line, True, (200, 200, 210))
             self._screen.blit(surf, (hud_x, 12 + i * line_h))
 
+        self._content_h = self._cumpute_content_height()
+        sidebar_h = self._sidebar_rect.h
+        self._scroll_max = max(0, self._content_h - sidebar_h + 20)     # margen
+        # Ajustar scroll actual a los límites
+        self._scroll_y = max(-self._scroll_max, min(0, self._scroll_y))
+
         self._draw_sidebar()
         self._draw_widgets()
         self._draw_popover()
@@ -296,6 +319,7 @@ class PygameViewer(BaseViewer):
 
     def _draw_sidebar(self) -> None:
         pygame.draw.rect(self._screen, (24, 24, 34), self._sidebar_rect)
+        # Separador
         sep_x = self._sidebar_rect.x + self._sidebar_rect.w
         pygame.draw.line(
             self._screen, (60, 60, 80),
@@ -303,51 +327,82 @@ class PygameViewer(BaseViewer):
             (sep_x, self._sidebar_rect.h),
             width = 2,
         )
+        # Título
         title = self._title_font.render("Ajustes", True, (230, 230, 240))
         self._screen.blit(title, (self._sidebar_rect.x + 16, 16))
 
+        #Barra de scroll si hay contenido oculto
+        if self._scroll_max > 0:
+            track_x = self._sidebar_rect.right - 10
+            track_y = 60
+            track_h = self._sidebar_rect.h - 80
+            # Track (fondo de la barra)
+            pygame.draw.rect(self._screen, (40, 40, 55), (track_x, track_y, 6, track_h), border_radius = 3)
+            # thumb (indicador de posición)
+            visible_ratio = self._sidebar_rect.h / max(1, self._content_h)
+            thumb_h = max(20, int(track_h * visible_ratio))
+            # Cuanto más scroll hacia abajo (más negativo _scroll_y), más abajo el thumb
+            progress = -self._scroll_y / max(1, self._scroll_max)
+            thumb_y = track_y + int((track_h - thumb_h) * progress)
+            pygame.draw.rect(self._screen, (120, 120, 150), (track_x, thumb_y, 6, thumb_h), border_radius = 3)
+
+    def _cumpute_content_height(self) -> int:
+        # Altura máxima ocupada por sliders/toggles/color button + margen
+        max_y = 0
+        for s in self.sliders:
+            max_y = max(max_y, s.y + 40)
+        for t in self.toggles:
+            max_y = max(max_y, t.y + 40)
+        for b in self.color_buttons:
+            max_y = max(max_y, b.y + b.size + 20)
+        return max_y
+
     def _draw_widgets(self) -> None:
+        dy = self._scroll_y
         # sliders sueltos
         for s in self.sliders:
-            self._draw_slider(s)
+            self._draw_slider(s, dy)
         # toggles
         for t in self.toggles:
-            self._draw_toggle(t)
+            self._draw_toggle(t, dy)
         # color buttons
         for b in self.color_buttons:
-            self._draw_color_button(b)
+            self._draw_color_button(b, dy)
 
-    def _draw_slider(self, s: Slider) -> None:
-        pygame.draw.rect(self._screen, (60, 60, 75), (s.x, s.y, s.width, s.height), border_radius = 5)
+    def _draw_slider(self, s: Slider, dy: int = 0) -> None:
+        y = s.y + dy
+        pygame.draw.rect(self._screen, (60, 60, 75), (s.x, y, s.width, s.height), border_radius = 5)
         t = max(0.0, min(1.0, (s.value - s.min_val) / (s.max_val - s.min_val)))
-        pygame.draw.rect(self._screen, (255, 0, 20), (s.x, s.y, int(s.width * t), s.height), border_radius = 5)
-        pygame.draw.circle(self._screen, (240, 240, 250), (s.knob_x, s.y + s.height // 2), 6)
+        pygame.draw.rect(self._screen, (255, 0, 20), (s.x, y, int(s.width * t), s.height), border_radius = 5)
+        pygame.draw.circle(self._screen, (240, 240, 250), (s.knob_x, y + s.height // 2), 6)
         label = f"{s.name}: {s.value:.1f}"
         surf = self._font.render(label, True, (220, 220, 230))
-        self._screen.blit(surf, (s.x, s.y - FONT_SIZE - 6))
+        self._screen.blit(surf, (s.x, y - FONT_SIZE - 6))
 
-    def _draw_toggle(self, t: Toggle) -> None:
+    def _draw_toggle(self, t: Toggle, dy: int = 0) -> None:
+        y = t.y + dy
         # Switch redondeado: verde cuando ON, gris cuando OFF
         bg = (10, 230, 10) if t.value else (70, 70, 85)
         knob = (240, 240, 250)
-        pygame.draw.rect(self._screen, bg, (t.x, t.y, t.width, t.height), border_radius = t.height // 2)
+        pygame.draw.rect(self._screen, bg, (t.x, y, t.width, t.height), border_radius = t.height // 2)
         knob_x = t.x + (t.width - t.height // 2) if t.value else t.x + t.height // 2
-        pygame.draw.circle(self._screen, knob, (knob_x, t.y + t.height // 2), t.height // 2 - 2)
-        pygame.draw.circle(self._screen, (150, 150, 150), (knob_x, t.y + t.height // 2), width = 2, radius = t.height // 2 - 2)
+        pygame.draw.circle(self._screen, knob, (knob_x, y + t.height // 2), t.height // 2 - 2)
+        pygame.draw.circle(self._screen, (150, 150, 150), (knob_x, y + t.height // 2), width = 2, radius = t.height // 2 - 2)
         label = self._font.render(t.name, True, (220, 220, 230))
-        self._screen.blit(label, (t.x + t.width + 12, t.y - 4))
+        self._screen.blit(label, (t.x + t.width + 12, y - 4))
 
-    def _draw_color_button(self, b: ColorButton) -> None:
+    def _draw_color_button(self, b: ColorButton, dy: int = 0) -> None:
+        y = b.y + dy
         # Recuadro de color actual con borde: usa alpha si < 255
         if b.color[3] >= 250:
-            pygame.draw.rect(self._screen, b.color[:3], (b.x, b.y, b.size, b.size), border_radius = 6)
+            pygame.draw.rect(self._screen, b.color[:3], (b.x, y, b.size, b.size), border_radius = 6)
         else:
             surf = pygame.Surface((b.size, b.size), pygame.SRCALPHA)
             pygame.draw.rect(surf, b.color, (0, 0, b.size, b.size), border_radius = 6)
-            self._screen.blit(surf, (b.x, b.y))
-        pygame.draw.rect(self._screen, (230, 230, 240), (b.x, b.y, b.size, b.size), width = 2, border_radius = 6)
+            self._screen.blit(surf, (b.x, y))
+        pygame.draw.rect(self._screen, (230, 230, 240), (b.x, y, b.size, b.size), width = 2, border_radius = 6)
         label = self._font.render(b.name, True, (220, 220, 230))
-        self._screen.blit(label, (b.x + b.size + 12, b.y + b.size // 2 - FONT_SIZE // 2))
+        self._screen.blit(label, (b.x + b.size + 12, y + b.size // 2 - FONT_SIZE // 2))
 
     # ---- popover ----
     def _draw_popover(self) -> None:

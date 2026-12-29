@@ -32,9 +32,14 @@ class MouseMoveEvent:
 class QuitEvent:
     pass
 
+@dataclass
+class MouseWheelEvent:
+    y: int                      # +1 = rueda hacia arriba, -1 = hacia abajo
+    x: int = 0
+
 Event = (
     KeyEvent | MouseClickEvent | MouseDownEvent |
-    MouseUpEvent | MouseUpEvent | QuitEvent
+    MouseUpEvent | MouseUpEvent | QuitEvent | MouseWheelEvent
  ) # devuelve una lista donde cada elemento es un KeyEvent, un MouseClickEvent o un QuitEvent
 
 class BaseViewer(ABC):
