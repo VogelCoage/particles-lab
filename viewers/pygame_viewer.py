@@ -15,14 +15,16 @@ from ui import Slider, Toggle, ColorButton, HSVAPopover, hsv_to_rgb, rgb_to_hsv
 
 _KEYMAP = {
     pygame.K_SPACE: "space",
-    pygame.K_r: "r",
     pygame.K_ESCAPE: "esc",
     pygame.K_b: "b",
-    pygame.K_g: "g",
-    pygame.K_d: "d",
-    pygame.K_t: "t",
     pygame.K_c: "c",
+    pygame.K_d: "d",
     pygame.K_f: "f",
+    pygame.K_g: "g",
+    pygame.K_l: "l",
+    pygame.K_r: "r",
+    pygame.K_s: "s",
+    pygame.K_t: "t",
     pygame.K_x: "x",
     pygame.K_1: "1",
     pygame.K_2: "2",
@@ -32,6 +34,8 @@ _KEYMAP = {
     pygame.K_6: "6",
     pygame.K_7: "7",
     pygame.K_8: "8",
+    pygame.K_PERIOD: ".",
+    pygame.K_KP_PERIOD: ".",
 }
 
 class PygameViewer(BaseViewer):
@@ -80,6 +84,9 @@ class PygameViewer(BaseViewer):
 
             self._trail_buf = pygame.Surface((width, height)).convert()
             self._trail_buf.fill((15, 15, 22))
+
+            # Surface reutilizable para partículas con alpha/trail
+            self._particle_surf = pygame.Surface((64, 64), pygame.SRCALPHA)
 
             # Layout: viewport a la derecha, sidebar a la izquierda
             self._sidebar_rect = pygame.Rect(0, 0, SIDEBAR_W, height)
@@ -230,6 +237,7 @@ class PygameViewer(BaseViewer):
 
     def draw_particles(self, particles: list) -> None:
         target = self._trail_buf
+        surf = self._particle_surf
         for p in particles:
             x, y = int(p.pos[0]), int(p.pos[1])
             r = max(1, int(p.size))
@@ -238,24 +246,26 @@ class PygameViewer(BaseViewer):
             # Trail (halo detrás)
             if p.trail_size > 0:
                 tr = int(p.trail_size)
-                trail_alpha = max(40, int(col[3] * 0.55))
-                trail_col = (
-                    int(col[0] * 0.7),
-                    int(col[1] * 0.7),
-                    int(col[2] * 0.7),
-                    trail_alpha,
-                )
-                surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
+                if tr * 2 <= 64:
+                    surf.fill((0, 0, 0, 0))             # Limpia la superficie reutilizable
+                    trail_alpha = max(40, int(col[3] * 0.55))
+                    trail_col = (
+                        int(col[0] * 0.7),
+                        int(col[1] * 0.7),
+                        int(col[2] * 0.7),
+                        trail_alpha,
+                    )
                 pygame.draw.circle(surf, trail_col, (tr, tr), tr)
-                target.blit(surf, (x - tr, y - tr))
+                target.blit(surf.subsurface((0, 0, tr * 2, tr * 2)), (x - tr, y - tr))
 
             #cuerpo                
             if col[3] >= 250:
                 pygame.draw.circle(target, col[:3], (x, y), r)
             else:
-                surf = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-                pygame.draw.circle(surf, col, (r + 1, r + 1), r)
-                target.blit(surf, (x - r - 1, y - r - 1))
+                if r * 2 + 2 <= 64:
+                    surf.fill((0, 0, 0, 0))
+                    pygame.draw.circle(surf, col, (r + 1, r + 1), r)
+                    target.blit(surf.subsurface((0, 0, r * 2 + 2, r * 2 + 2)), (x - r - 1, y - r - 1))
 
         self._screen.blit(self._trail_buf, (0, 0))
 
@@ -266,6 +276,8 @@ class PygameViewer(BaseViewer):
             f"Preset: {data.get('preset', '_')}",
             f"Matrix: {data.get('matrix', '_')}",
         ]
+        if data.get("paused"):
+            lines.append("PAUSED (space: resume, .: step)")
 
         line_h = int(FONT_SIZE * 1.3)
         hud_x = self._viewport_rect.x + 14
@@ -309,7 +321,7 @@ class PygameViewer(BaseViewer):
         pygame.draw.rect(self._screen, (60, 60, 75), (s.x, s.y, s.width, s.height), border_radius = 5)
         t = max(0.0, min(1.0, (s.value - s.min_val) / (s.max_val - s.min_val)))
         pygame.draw.rect(self._screen, (255, 0, 20), (s.x, s.y, int(s.width * t), s.height), border_radius = 5)
-        pygame.draw.circle(self._screen, (240, 240, 250), (s.knob_x, s.y + s.height // 2), 8)
+        pygame.draw.circle(self._screen, (240, 240, 250), (s.knob_x, s.y + s.height // 2), 6)
         label = f"{s.name}: {s.value:.1f}"
         surf = self._font.render(label, True, (220, 220, 230))
         self._screen.blit(surf, (s.x, s.y - FONT_SIZE - 6))

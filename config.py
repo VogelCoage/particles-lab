@@ -24,4 +24,4 @@ PARTICLE_SIZE_MAX = 5.0
 MAX_PARTICLES = 6000
 
 FONT_NAME = "Helvetica"
-FONT_SIZE = 20 # 20px queda bien en sidebar de 360px con fuente de 20-22
+FONT_SIZE = 16 # 20px queda bien en sidebar de 360px con fuente de 20-22

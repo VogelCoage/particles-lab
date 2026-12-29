@@ -11,11 +11,12 @@ from effects import (
     BoundaryEffect, Attractor, InteractionForce, MATRIX_PRESETS
 )
 from particle_system import ParticleSystem
-from ui import Slider, Toggle, ColorButton, HSVAPopover
+from ui import Slider, Toggle, ColorButton, HSVAPopover, rgb_to_hsv
 from viewers import (
     PygameViewer, KeyEvent, MouseClickEvent,
     MouseDownEvent, MouseUpEvent, MouseMoveEvent, QuitEvent,
 )
+from storage import save_preset, load_preset, PRESET_FILE
 
 def main() -> None:
     viewer = PygameViewer()
@@ -35,6 +36,9 @@ def main() -> None:
     color_fade.enabled = False
     system.life = 3.5
     #system.add_effect(attractor)
+
+    paused = False
+    step_once = False
 
     # ---- Geometría del sidebar ----
     SIDEBAR_X = 24
@@ -76,12 +80,12 @@ def main() -> None:
         SIDEBAR_X, 440, width = COL_W,
         on_change = lambda v: setattr(interaction, "strength", v),
     )
-    Slider_inter_r = Slider(
+    slider_inter_r = Slider(
         "Interaction R", 20.0, 200.0, interaction.radius,
         SIDEBAR_X, 500, width = COL_W,
         on_change = lambda v: setattr(interaction, "radius", v),
     )
-    for s in (slider_speed, slider_life, slider_gravity, slider_drag, slider_trail, slider_attr, slider_inter_k, Slider_inter_r):
+    for s in (slider_speed, slider_life, slider_gravity, slider_drag, slider_trail, slider_attr, slider_inter_k, slider_inter_r):
         viewer.add_slider(s)
 
     # ---- Switches de efectos ----
@@ -142,8 +146,6 @@ def main() -> None:
 
     popover.on_change = _on_popover_change
 
-    paused = False
-
     while viewer.is_running():
         dt = viewer.clock()
         if dt > 0.1:
@@ -183,6 +185,33 @@ def main() -> None:
                 elif ev.key == "8":
                     preset_name = "Normal"
                     interaction.matrix = MATRIX_PRESETS[preset_name]
+                elif ev.key == ".":
+                    if paused:
+                        step_once = True
+                elif ev.key == "s":
+                    save_preset(PRESET_FILE, system, effects_list, preset_name)
+                    print("Preset guardado en: ", PRESET_FILE)
+                elif ev.key == "l":
+                    loaded = load_preset(PRESET_FILE, system, effects_list, MATRIX_PRESETS)
+                    if loaded:
+                        preset_name = loaded
+                        # Sincroniza los toggles con los enabled de los efectos
+                        for eff, tg in zip(effects_list, toggles):
+                            tg.value = eff.enabled
+                        # Sincroniza sliders con los valores cargados
+                        slider_speed.value = system.speed_max
+                        slider_life.value = system.life
+                        slider_gravity.value = gravity.g
+                        slider_drag.value = drag.k
+                        slider_trail.value = trail.length
+                        slider_attr.value = attractor.strength
+                        slider_inter_k.value = interaction.strength
+                        slider_inter_r.value = interaction.radius
+                        color_button.color = system.color
+                        popover.color = system.color
+                        r, g, b, a = system.color
+                        popover.hue, popover.sat, popover.val = rgb_to_hsv(r, g, b)
+                        print("Preset cargado: ", loaded)
                 else:
                     # Sincroniza toggles con las teclas
                     for eff, tg in zip(effects_list, toggles):
@@ -208,6 +237,9 @@ def main() -> None:
 
         if not paused:
             system.update(dt)
+        elif step_once:
+            system.update(1.0 / 60.0)
+            step_once = False
 
         viewer.clear((15, 15, 22))
         viewer.draw_particles(system.particles)
@@ -218,6 +250,7 @@ def main() -> None:
             "n": len(system),
             "preset": system.preset,
             "matrix": preset_name,
+            "paused": paused,
         })
 
         viewer.present()

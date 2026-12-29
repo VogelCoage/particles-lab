@@ -17,3 +17,6 @@ __pycache__/
 # IDEs
 .idea/
 .vscode/
+
+# Configuración guardada
+preset.json
