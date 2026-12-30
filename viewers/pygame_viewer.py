@@ -36,6 +36,7 @@ _KEYMAP = {
     pygame.K_8: "8",
     pygame.K_PERIOD: ".",
     pygame.K_KP_PERIOD: ".",
+    pygame.K_BACKSPACE: "reset",
 }
 
 class PygameViewer(BaseViewer):
@@ -287,22 +288,42 @@ class PygameViewer(BaseViewer):
         self._screen.blit(self._trail_buf, (0, 0))
 
     def draw_hud(self, data: dict) -> None:
+        line_h = int(FONT_SIZE * 1.3)
+        hud_x = self._viewport_rect.x + 14
         lines = [
             f"FPS: {data.get('fps', 0):.0f}",
             f"N: {data.get('n', 0)}",
             f"Preset: {data.get('preset', '_')}",
             f"Matrix: {data.get('matrix', '_')}",
         ]
+
+        # Línea de estado de atracción
+        if data.get("attractor_enabled"):
+            mode = "REPEL" if data.get("attractor_repel") else "ATTRACT"
+            active_mark = " (ACTIVE)" if data.get("attractor_active") else ""
+            text = f"Attractor: {mode}{active_mark}"
+            color = (255, 50, 50) if data.get("attractor_repel") else (50, 255, 100)
+            surf = self._font.render(text, True, color)
+            self._screen.blit(surf, (hud_x, 12 + len(lines) * line_h))
+            lines.append("") # para no romper el conteo de líneas
+
+        # Línea de estado de efectos clave (opcional)
+        flags = []
+        if data.get("trail_enabled"):
+            flags.append("Trail")
+        if data.get("interaction_enabled"):
+            flags.append("Interaction")
+        if flags:
+            lines.append("On: " + " . ".join(flags))
+
         if data.get("paused"):
             lines.append("PAUSED (space: resume, .: step)")
 
-        line_h = int(FONT_SIZE * 1.3)
-        hud_x = self._viewport_rect.x + 14
         for i, line in enumerate(lines):
             surf = self._font.render(line, True, (200, 200, 210))
             self._screen.blit(surf, (hud_x, 12 + i * line_h))
 
-        self._content_h = self._cumpute_content_height()
+        self._content_h = self._compute_content_height()
         sidebar_h = self._sidebar_rect.h
         self._scroll_max = max(0, self._content_h - sidebar_h + 20)     # margen
         # Ajustar scroll actual a los límites
@@ -346,7 +367,7 @@ class PygameViewer(BaseViewer):
             thumb_y = track_y + int((track_h - thumb_h) * progress)
             pygame.draw.rect(self._screen, (120, 120, 150), (track_x, thumb_y, 6, thumb_h), border_radius = 3)
 
-    def _cumpute_content_height(self) -> int:
+    def _compute_content_height(self) -> int:
         # Altura máxima ocupada por sliders/toggles/color button + margen
         max_y = 0
         for s in self.sliders:
@@ -358,6 +379,17 @@ class PygameViewer(BaseViewer):
         return max_y
 
     def _draw_widgets(self) -> None:
+        # Zona de contenido del sidebar: debajo del título, hasta el borde inferior
+        content_top = 50                    # mismo que el track de la barra
+        content_rect = pygame.Rect(
+            self._sidebar_rect.x,
+            content_top,
+            self._sidebar_rect.w,
+            self._sidebar_rect.h - content_top,
+        )
+        old_clip = self._screen.get_clip()
+        self._screen.set_clip(content_rect)
+
         dy = self._scroll_y
         # sliders sueltos
         for s in self.sliders:
@@ -368,6 +400,8 @@ class PygameViewer(BaseViewer):
         # color buttons
         for b in self.color_buttons:
             self._draw_color_button(b, dy)
+
+        self._screen.set_clip(old_clip)
 
     def _draw_slider(self, s: Slider, dy: int = 0) -> None:
         y = s.y + dy

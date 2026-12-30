@@ -20,6 +20,7 @@ def save_preset(path: str, system, effects: list, matrix_preset_name: str) -> No
             "speed_max": system.speed_max,
             "size_min": system.size_min,
             "size_max": system.size_max,
+            "size_scale": system.size_scale,
             "preset": system.preset,
         },
         "effects": {},
@@ -54,7 +55,7 @@ def load_preset(path: str, system, effects: list, matrix_presets: dict) -> str |
     sysdata = data.get("system", {})
     if "color" in sysdata:
         system.color = tuple(sysdata["color"])
-    for attr in ("burst_count", "life", "speed_min", "speed_max", "size_min", "size_max", "preset"):
+    for attr in ("burst_count", "life", "speed_min", "speed_max", "size_min", "size_max", "size_scale", "preset"):
         if attr in sysdata:
             setattr(system, attr, sysdata[attr])
 

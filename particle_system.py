@@ -32,6 +32,7 @@ class ParticleSystem:
         self.speed_max = PARTICLE_SPEED_MAX
         self.size_min = PARTICLE_SIZE_MIN
         self.size_max = PARTICLE_SIZE_MAX
+        self.size_scale = 1.0
 
         self.preset = "default"
 
@@ -64,7 +65,7 @@ class ParticleSystem:
             vel = (speed * math.cos(angle),
                    speed * math.sin(angle))
             life = self.life * life_mult * random.uniform(0.6, 1.1)
-            size = random.uniform(size_min, size_max)
+            size = random.uniform(size_min, size_max) * self.size_scale
             kind = random.randint(0, 3)
             color = PALETTE_KINDS[kind]
             self.particles.append(Particle(pos, vel, life, size, color, kind))
