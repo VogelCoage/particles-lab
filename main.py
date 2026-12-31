@@ -17,6 +17,7 @@ from viewers import (
     MouseDownEvent, MouseUpEvent, MouseMoveEvent, QuitEvent,
 )
 from storage import save_preset, load_preset, PRESET_FILE
+from game import Target, HitDetector
 
 def main() -> None:
     viewer = PygameViewer()
@@ -39,6 +40,22 @@ def main() -> None:
 
     paused = False
     step_once = False
+
+    # ---- Target dummy (para simular impactos de munición) ----
+    vx, vy, vw, vh = viewer.viewport_rect
+    target = Target(
+        pos = (vx + vw * 0.5, vy + vh * 0.45),
+        radius = 40.0,
+        hp = 10,
+    )
+    detector = HitDetector(
+        target = target,
+        system = system,
+        bullet_kind = 0,
+        bullet_color = (255, 255, 200, 255),
+        explotion_count = 12,
+        explotion_speed = 180.0,
+    )
 
     # ---- Geometría del sidebar ----
     SIDEBAR_X = 24
@@ -235,6 +252,8 @@ def main() -> None:
                 elif ev.key == "r":
                     system.clear()
                     viewer.clear_trail_buffer()
+                    target.revive()
+                    detector.hits = 0
                 elif ev.key == "x":
                     attractor.repel = not attractor.repel
                 elif ev.key == "1":
@@ -315,12 +334,15 @@ def main() -> None:
 
         if not paused:
             system.update(dt)
+            detector.update(dt)
         elif step_once:
             system.update(1.0 / 60.0)
+            detector.update(1.0 / 60.0)
             step_once = False
 
         viewer.clear((15, 15, 22))
         viewer.draw_particles(system.particles)
+        viewer.draw_target(target)
         if attractor.active:
             viewer.draw_attractor(attractor.pos, attractor.radius, attractor.repel)
         viewer.draw_hud({
@@ -334,6 +356,9 @@ def main() -> None:
             "attractor_active": attractor.active,
             "trail_enabled": trail.enabled,
             "interaction_enabled": interaction.enabled,
+            "hits": detector.hits,
+            "target_hp": target.hp,
+            "target_alive": target.alive,
         })
 
         viewer.present()

@@ -307,6 +307,15 @@ class PygameViewer(BaseViewer):
             self._screen.blit(surf, (hud_x, 12 + len(lines) * line_h))
             lines.append("") # para no romper el conteo de líneas
 
+        if data.get("target_alive") is not None:
+            alive = data.get("target_alive")
+            hp = data.get("target_hp", 0)
+            hits = data.get("hits", 0)
+            if alive:
+                lines.append(f"Hits: {hits}   Target HP: {hp}")
+            else:
+                lines.append(f"Hits: {hits}   Target DOWN")
+
         # Línea de estado de efectos clave (opcional)
         flags = []
         if data.get("trail_enabled"):
@@ -523,6 +532,36 @@ class PygameViewer(BaseViewer):
         prev = pygame.Surface((60, 30), pygame.SRCALPHA)
         prev.fill(p.color)
         self._screen.blit(prev, (preview_x, preview_y))
+
+    def draw_target(self, target) -> None:
+        if not target.alive:
+            return
+        tx, ty = int(target.pos[0]), int(target.pos[1])
+        tr = int(target.radius)
+
+        # Color: parpadea a blanco si hay hit_flash, si no rojo apagado
+        if target.hit_flash > 0:
+            col = (255, 255, 255)
+        else:
+            col = (200, 80, 80)
+
+        # Relleno semitransparente
+        surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
+        pygame.draw.circle(surf, (200, 80, 80, 60), (tr, tr), tr)
+        self._screen.blit(surf, (tx - tr, ty - tr))
+
+        # Contorno
+        pygame.draw.circle(self._screen, col, (tx, ty), tr, width = 3)
+
+        # Barra de HP encima
+        bar_w = tr * 2
+        bar_h = 6
+        bar_x = tx - tr
+        bar_y = ty - tr - 14
+        pygame.draw.rect(self._screen, (60, 60, 75), (bar_x, bar_y, bar_w, bar_h))
+        if target.max_hp > 0:
+            ratio = max(0.0, target.hp / target.max_hp)
+            pygame.draw.rect(self._screen, (80, 220, 100), (bar_x, bar_y, int(bar_w * ratio), bar_h))
 
     def present(self) -> None:
         pygame.display.flip()
