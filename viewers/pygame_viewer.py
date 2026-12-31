@@ -56,6 +56,7 @@ class PygameViewer(BaseViewer):
 
         self.sliders: list[Slider] = []
         self.toggles: list[Toggle] = []
+        self.buttons: list = []
         self.color_buttons: list[ColorButton] = []
         self.popover: HSVAPopover | None = None
 
@@ -107,7 +108,10 @@ class PygameViewer(BaseViewer):
         self.color_buttons.append(button)
 
     def set_popover(self, popover: HSVAPopover) -> None:
-        self.popover = popover    
+        self.popover = popover 
+
+    def add_button(self, button) -> None:
+        self.buttons.append(button)
 
     # --- hit testing ---
     def _hit_slider(self, pos):
@@ -128,6 +132,13 @@ class PygameViewer(BaseViewer):
     def _hit_color_button(self, pos):
         px, py = pos[0], pos[1] - self._scroll_y
         for b in self.color_buttons:
+            if b.hit((px, py)):
+                return b
+        return None
+
+    def _hit_button(self, pos):
+        px, py = pos[0], pos[1] - self._scroll_y
+        for b in self.buttons:
             if b.hit((px, py)):
                 return b
         return None
@@ -186,6 +197,11 @@ class PygameViewer(BaseViewer):
                     self._active_slider = s
                     s.dragging = True
                     s.set_from_x(pos[0])
+                    continue
+
+                b = self._hit_button(pos)
+                if b:
+                    b.on_click()
                     continue
 
                 # Click en viewport -> emitir
@@ -383,6 +399,8 @@ class PygameViewer(BaseViewer):
             max_y = max(max_y, s.y + 40)
         for t in self.toggles:
             max_y = max(max_y, t.y + 40)
+        for b in self.buttons:
+            max_y = max(max_y, b.y + b.height + 20)
         for b in self.color_buttons:
             max_y = max(max_y, b.y + b.size + 20)
         return max_y
@@ -406,6 +424,9 @@ class PygameViewer(BaseViewer):
         # toggles
         for t in self.toggles:
             self._draw_toggle(t, dy)
+        # reset button
+        for b in self.buttons:
+            self._draw_button(b, dy)
         # color buttons
         for b in self.color_buttons:
             self._draw_color_button(b, dy)
@@ -436,6 +457,13 @@ class PygameViewer(BaseViewer):
 
     def _draw_color_button(self, b: ColorButton, dy: int = 0) -> None:
         y = b.y + dy
+        # Etiqueta (k0..k3 centrada encima del cuadrito)
+        if b.name:
+            label_surf = self._font.render(b.name, True, (220, 220, 230))
+            lw, lh = label_surf.get_size()
+            lx = b.x + (b.size - lw) // 2 # centrado horizontal
+            ly = y - lh - 4               # justo encima con 4px de margen
+            self._screen.blit(label_surf, (lx, ly))
         # Recuadro de color actual con borde: usa alpha si < 255
         if b.color[3] >= 250:
             pygame.draw.rect(self._screen, b.color[:3], (b.x, y, b.size, b.size), border_radius = 6)
@@ -444,8 +472,20 @@ class PygameViewer(BaseViewer):
             pygame.draw.rect(surf, b.color, (0, 0, b.size, b.size), border_radius = 6)
             self._screen.blit(surf, (b.x, y))
         pygame.draw.rect(self._screen, (230, 230, 240), (b.x, y, b.size, b.size), width = 2, border_radius = 6)
-        label = self._font.render(b.name, True, (220, 220, 230))
-        self._screen.blit(label, (b.x + b.size + 12, y + b.size // 2 - FONT_SIZE // 2))
+
+    def _draw_button(self, b, dy: int = 0) -> None:
+        y = b.y + dy
+        # Fondo oscuro con borde magenta
+        bg = (40, 15, 40) if not b.pressed else (60, 20, 60)
+        border = (255, 60, 200) if not b.pressed else (255, 160, 240)
+        pygame.draw.rect(self._screen, bg, (b.x, y, b.width, b.height), border_radius = 6)
+        pygame.draw.rect(self._screen, border, (b.x, y, b.width, b.height), width = 2, border_radius = 6)
+        # Texto magenta centrado
+        text_surf = self._font.render(b.label, True, (255, 120, 220))
+        tw, th = text_surf.get_size()
+        tx = b.x + (b.width - tw) // 2
+        ty = y + (b.height - th) // 2
+        self._screen.blit(text_surf, (tx, ty))
 
     # ---- popover ----
     def _draw_popover(self) -> None:
@@ -533,7 +573,7 @@ class PygameViewer(BaseViewer):
         prev.fill(p.color)
         self._screen.blit(prev, (preview_x, preview_y))
 
-    def draw_target(self, target) -> None:
+    def draw_target(self, target, color_base = (200, 80, 80)) -> None:
         if not target.alive:
             return
         tx, ty = int(target.pos[0]), int(target.pos[1])
@@ -543,11 +583,12 @@ class PygameViewer(BaseViewer):
         if target.hit_flash > 0:
             col = (255, 255, 255)
         else:
-            col = (200, 80, 80)
+            col = color_base[:3]
 
         # Relleno semitransparente
+        r, g, b = color_base[0], color_base[1], color_base[2]
         surf = pygame.Surface((tr * 2, tr * 2), pygame.SRCALPHA)
-        pygame.draw.circle(surf, (200, 80, 80, 60), (tr, tr), tr)
+        pygame.draw.circle(surf, (r, g, b, 60), (tr, tr), tr)
         self._screen.blit(surf, (tx - tr, ty - tr))
 
         # Contorno

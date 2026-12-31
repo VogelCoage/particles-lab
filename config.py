@@ -4,7 +4,7 @@ WINDOW_H = 760
 SIDEBAR_W = 360
 VIEWPORT_W = WINDOW_W - SIDEBAR_W # 1080
 VIEWPORT_H = WINDOW_H # 760
-TITLE = "Particle Lab - Estudio 2"
+TITLE = "Particle Lab - Estudio 3"
 FPS = 60
 
 # Colores

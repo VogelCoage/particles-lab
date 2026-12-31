@@ -11,7 +11,7 @@ from effects import (
     BoundaryEffect, Attractor, InteractionForce, MATRIX_PRESETS
 )
 from particle_system import ParticleSystem
-from ui import Slider, Toggle, ColorButton, HSVAPopover, rgb_to_hsv
+from ui import Slider, Toggle, ColorButton, HSVAPopover, rgb_to_hsv, Button
 from viewers import (
     PygameViewer, KeyEvent, MouseClickEvent,
     MouseDownEvent, MouseUpEvent, MouseMoveEvent, QuitEvent,
@@ -134,6 +134,7 @@ def main() -> None:
         "preset_name": preset_name,
         "matrix": interaction.matrix,
         "color": system.color,
+        "palette_kinds": [list(c) for c in system.palette_kinds],
         "effect_enabled": {eff.name: eff.enabled for eff in effects_list},
     }
     
@@ -155,42 +156,6 @@ def main() -> None:
         viewer.add_toggle(tg)
         toggles.append(tg)
 
-    # ---- Botón de color + popover ----
-    color_state = {"color": system.color}
-    popover = HSVAPopover(
-        color = system.color,
-        x = SIDEBAR_W + 24,         # aparece a la derecha del sidebar
-        y = WINDOW_H - 380,
-        height = 360,
-        on_change = lambda c: setattr(system, "color", c),
-    )
-
-    def on_color_button_click():
-        popover.toggle()
-        # Mantén el botón sincronizado si el popover cambia el color
-        color_button.color = popover.color
-
-    color_button = ColorButton(
-        "Color",
-        color = system.color,
-        x = SIDEBAR_X,
-        y = WINDOW_H - 10,
-        size = 44,
-        on_click = on_color_button_click,
-    )
-    viewer.add_color_button(color_button)
-    viewer.set_popover(popover)
-
-    # ---- Sincroniza el botón cuando el popover cambia el color ----
-    original_popover_cb = popover.on_change
-
-    def _on_popover_change(c):
-        color_button.color = c
-        if original_popover_cb:
-            original_popover_cb(c)
-
-    popover.on_change = _on_popover_change
-
     def reset_to_defaults():
         nonlocal preset_name, paused
         paused = False
@@ -209,12 +174,16 @@ def main() -> None:
         interaction.radius = default_state["interaction_radius"]
         system.color = default_state["color"]
         interaction.matrix = default_state["matrix"]
-
+        
         # Restaura enabled de cada efecto
         for eff in effects_list:
             if eff.name in default_state["effect_enabled"]:
                 eff.enabled = default_state["effect_enabled"][eff.name]
 
+        system.palette_kinds = [tuple(c) for c in default_state["palette_kinds"]]
+        for k, cb in enumerate(color_buttons):
+            cb.color = system.palette_kinds[k]
+        
         # Sincroniza la UI
         slider_speed.value = system.speed_max
         slider_size_scale.value = system.size_scale
@@ -227,14 +196,68 @@ def main() -> None:
         slider_inter_r.value = interaction.radius
         for eff, tg in zip(effects_list, toggles):
             tg.value = eff.enabled
-        color_button.color = system.color
+        
         r, g, b, a = system.color
         popover.hue, popover.sat, popover.val = rgb_to_hsv(r, g, b)
         popover.alpha = a / 255.0
-
+        
         # Limpia partículas y estela
         system.clear()
         viewer.clear_trail_buffer()
+
+    reset_button = Button(
+        "Reset",
+        x = TOGGLE_COL_X[1],
+        y = TOGGLE_Y0 + 3 * TOGGLE_DY,
+        width = 80, height = 26,
+        on_click = reset_to_defaults,
+    )
+    viewer.add_button(reset_button)
+
+    # ---- 4 ColorButton (uno por kind) + popover ----
+    active_kind = [0] # lista mutable: índice del kind cuyo color se está editando
+    
+    popover = HSVAPopover(
+        color = system.palette_kinds[0],
+        x = SIDEBAR_W + 24,         # aparece a la derecha del sidebar
+        y = WINDOW_H - 380,
+        height = 360,
+    )
+
+    color_buttons = []
+
+    def make_on_click(idx: int):
+        def _on_click():
+            active_kind[0] = idx
+            # Sincroniza el popover con el color actual del kind
+            popover.color = system.palette_kinds[idx]
+            r, g, b, a = popover.color
+            popover.hue, popover.sat, popover.val = rgb_to_hsv(r, g, b)
+            popover.alpha = a / 255.0
+            popover.toggle()
+        return _on_click
+
+    for k in range(4):
+        cb = ColorButton(
+            name = f"K{k}",
+            color = system.palette_kinds[k],
+            x = SIDEBAR_X + k * 56,
+            y = WINDOW_H,
+            size = 44,
+            on_click = make_on_click(k),
+        )
+        viewer.add_color_button(cb)
+        color_buttons.append(cb)
+
+    viewer.set_popover(popover)
+
+    # Cuando el popover cambia de color, actualizamos palette_kinds[active_kind]
+    def _on_popover_change(c):
+        idx = active_kind[0]
+        system.palette_kinds[idx] = c
+        color_buttons[idx].color = c
+
+    popover.on_change = _on_popover_change
 
     while viewer.is_running():
         dt = viewer.clock()
@@ -291,6 +314,13 @@ def main() -> None:
                         # Sincroniza los toggles con los enabled de los efectos
                         for eff, tg in zip(effects_list, toggles):
                             tg.value = eff.enabled
+
+                        for k, cb in enumerate(color_buttons):
+                            cb.color = system.palette_kinds[k]
+                        popover.color = system.palette_kinds[active_kind[0]]
+                        r, g, b, a = popover.color
+                        popover.hue, popover.sat, popover.val = rgb_to_hsv(r, g, b)
+                        popover.alpha = a / 255.0
                         # Sincroniza sliders con los valores cargados
                         slider_speed.value = system.speed_max
                         slider_size_scale.value = system.size_scale
@@ -301,7 +331,6 @@ def main() -> None:
                         slider_attr.value = attractor.strength
                         slider_inter_k.value = interaction.strength
                         slider_inter_r.value = interaction.radius
-                        color_button.color = system.color
                         popover.color = system.color
                         r, g, b, a = system.color
                         popover.hue, popover.sat, popover.val = rgb_to_hsv(r, g, b)
@@ -342,7 +371,8 @@ def main() -> None:
 
         viewer.clear((15, 15, 22))
         viewer.draw_particles(system.particles)
-        viewer.draw_target(target)
+        bullet_col = system.palette_kinds[detector.bullet_kind] if detector.bullet_kind is not None else (200, 80, 80)
+        viewer.draw_target(target, color_base = bullet_col)
         if attractor.active:
             viewer.draw_attractor(attractor.pos, attractor.radius, attractor.repel)
         viewer.draw_hud({

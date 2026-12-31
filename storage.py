@@ -21,6 +21,7 @@ def save_preset(path: str, system, effects: list, matrix_preset_name: str) -> No
             "size_min": system.size_min,
             "size_max": system.size_max,
             "size_scale": system.size_scale,
+            "palete_kinds": [list(c) for c in system.palette_kinds],
             "preset": system.preset,
         },
         "effects": {},
@@ -53,6 +54,8 @@ def load_preset(path: str, system, effects: list, matrix_presets: dict) -> str |
 
     # ---- ParticleSystem ----
     sysdata = data.get("system", {})
+    if "palette_kinds" in sysdata:
+        system.palette_kinds = [tuple(c) for c in sysdata["palette_kinds"]]
     if "color" in sysdata:
         system.color = tuple(sysdata["color"])
     for attr in ("burst_count", "life", "speed_min", "speed_max", "size_min", "size_max", "size_scale", "preset"):

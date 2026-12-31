@@ -203,3 +203,19 @@ class HSVAPopover:
         self.alpha = max(0.0, min(1.0, (pos[0] - rx) / rw))
         self._emit()
 
+# ---- Botón de Reset ----
+@dataclass
+class Button:
+    label: str
+    x: int
+    y: int
+    width: int = 80
+    height: int = 26
+    on_click: Callable[[], None] | None = None
+    hover: bool = False # se actualiza desde poll_events si quires hover visual
+    pressed: bool = False
+
+    def hit(self, pos: tuple[float, float]) -> bool:
+        px, py = pos
+        return self.x <= px <= self.x + self.width and self.y <= py <= self.y + self.height
+
